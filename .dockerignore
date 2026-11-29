@@ -6,6 +6,7 @@
 .env
 .env.*
 !.env.example
+infra/outline/outline.env
 apps/webapp/uploads
 apps/webapp/test-results
 apps/webapp/.svelte-kit
