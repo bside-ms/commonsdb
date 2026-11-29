@@ -1,5 +1,5 @@
 # Local Outline to develop the wiki adapter against.
-# docker compose -f docker-compose.yml -f infra/outline/compose.dev.yml up
+# docker compose -f infra/outline/compose.dev.yml up
 services:
   outline-db:
     image: postgres:17
@@ -20,8 +20,7 @@ services:
       - '3100:3000'
     volumes:
       - outline_data:/var/lib/outline/data
-    depends_on: [outline-db, outline-redis, keycloak]
-    networks: [keycloak, default]
+    depends_on: [outline-db, outline-redis]
 
 volumes:
   outline_db_data:

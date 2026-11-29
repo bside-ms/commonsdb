@@ -558,6 +558,28 @@ Status: **done.**
 - Card photo is decorative (the title names the link); the task page uses
   the alt text.
 
+## Slice 6d — Links & Outline adapter
+
+Status: **planned.**
+
+- The task/series form section "Im Wiki" becomes "Links": built-in wiki
+  pages, documents of one Outline collection (B-Side: "Commons") and
+  external URLs, max 10, one list. No migration: `knowledge_link`
+  stores `url` links as provider `url`, ref = URL, cached_title = label.
+- Providers are a registry in the composition root; Outline is enabled
+  by `OUTLINE_URL`/`OUTLINE_API_TOKEN`/`OUTLINE_COLLECTION_ID`. Several
+  wikis = several registry entries with their own id.
+- Outline: read-only API token; search filtered by collection, `get`
+  refuses documents from other collections; Markdown → sanitised HTML
+  (`richtext.markdownToHtml`); attachments via
+  `/wiki/ext/[provider]/attachments/[id]`; 60 s in-memory cache;
+  editing stays in Outline (`editUrl`).
+- Members read Outline entries in the app at `/wiki/ext/[provider]/[ref]`.
+- Outline unreachable: search shows built-in hits + a note; stored links
+  show their cached title.
+- Local dev: `infra/outline/compose.dev.yml` (Outline + Postgres + Redis,
+  login via local Keycloak).
+
 ---
 
 ## Slice 7 — Around the edges
