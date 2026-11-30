@@ -63,6 +63,10 @@ sources are registered in `apps/webapp/src/lib/server/services.ts`.
   optional `attachment`) from `packages/core/src/knowledge/provider.ts`
   and register it with its own id. `get` returns sanitised HTML;
   `markdownToHtml` from `@commonsdb/richtext` helps for Markdown sources.
+- Key scopes: `collections:read documents:read
+  attachments:read` (or `collections.info documents.search documents.info
+  attachments.redirect`). Scopes don't limit collections: for that, create
+  the key with an account that only belongs to the linked collection.
 
 ## Writing a new adapter
 
