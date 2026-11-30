@@ -56,7 +56,7 @@ test('Kim takes the night shift, Lu a morning one; they see each other', async (
 
 	const lu = await as('lu');
 	await lu.goto('/tasks');
-	await expect(lu.getByRole('link', { name: TITLE })).toContainText('2 von 3 frei');
+	await expect(lu.getByRole('link', { name: TITLE })).toContainText('2 von 3 Plätzen frei');
 	await lu.getByRole('link', { name: TITLE }).click();
 	const shifts = lu.getByRole('region', { name: 'Schichten' });
 	await expect(shifts).toContainText('Kim');

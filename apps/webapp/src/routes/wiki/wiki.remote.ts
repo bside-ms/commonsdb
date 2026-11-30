@@ -4,14 +4,17 @@
  * Pages are addressed by slug; content arrives as TipTap JSON and leaves
  * as server-rendered HTML.
  */
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { form, query } from '$app/server';
 import * as v from 'valibot';
 import {
 	createWikiPage,
 	deleteWikiPage,
+	getKnowledgeProvider,
 	getWikiPage,
 	getWikiRevision,
+	isAdmin,
+	type KnowledgeUnavailableError,
 	listDeletedWikiPages,
 	listWikiRevisions,
 	listWikiTree,
@@ -40,6 +43,31 @@ export const wikiPage = query(Slug, async (slug) => {
 	const page = await getWikiPage(db, requireActor(), slug).catch(toHttpError);
 	return { ...page, html: toHtml('wiki', page.content) };
 });
+
+/** An entry of a connected wiki, rendered by its provider. */
+export const externalEntry = query(
+	v.object({
+		provider: v.pipe(v.string(), v.regex(/^[a-z][a-z0-9-]{0,30}$/)),
+		ref: v.pipe(v.string(), v.nonEmpty(), v.maxLength(200))
+	}),
+	async ({ provider: id, ref }) => {
+		const actor = requireActor();
+		const provider = getKnowledgeProvider(id);
+		if (!provider) error(404, 'knowledge_entry_not_found');
+		const entry = await provider.get(ref).catch((e) => {
+			if (e instanceof KnowledgeUnavailableError) error(503, 'knowledge_provider_unavailable');
+			throw e;
+		});
+		if (!entry) error(404, 'knowledge_entry_not_found');
+		return {
+			label: provider.label ?? provider.id,
+			title: entry.title,
+			html: entry.html,
+			updatedAt: entry.updatedAt,
+			editUrl: isAdmin(actor) ? entry.editUrl : null
+		};
+	}
+);
 
 export const search = query(v.string(), async (q) => {
 	requireActor();

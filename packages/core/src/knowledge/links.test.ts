@@ -57,7 +57,7 @@ test('a task keeps its links in order; members see title and a short preview', a
 
 	const member = await getTaskForMember(db, kim, id);
 	const [schuppen, werkzeug] = member.links;
-	assert.equal(schuppen.slug, 'schuppen');
+	assert.deepEqual(schuppen.target, { kind: 'builtin', slug: 'schuppen' });
 	assert.equal(schuppen.preview, null);
 	assert.ok(werkzeug.preview!.startsWith('Die Heckenschere'));
 	assert.ok(werkzeug.preview!.length <= 162);
@@ -88,10 +88,10 @@ test('unknown pages are refused, renames show, deleted pages stay as unavailable
 
 	const links = (await getTaskForMember(db, kim, id)).links;
 	assert.deepEqual(
-		links.map((l) => [l.title, l.available, l.slug]),
+		links.map((l) => [l.title, l.available, l.target]),
 		[
-			['Werkzeug & Geräte', true, 'werkzeug'],
-			['Schuppen', false, null]
+			['Werkzeug & Geräte', true, { kind: 'builtin', slug: 'werkzeug' }],
+			['Schuppen', false, { kind: 'gone' }]
 		]
 	);
 	// saving the task again keeps the link to the deleted page

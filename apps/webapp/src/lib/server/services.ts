@@ -7,7 +7,11 @@ import {
 	KEYCLOAK_CLIENT_SECRET,
 	KEYCLOAK_ROLE_ADMIN,
 	AUTH_EMAIL_PASSWORD,
-	UPLOAD_DIR
+	UPLOAD_DIR,
+	OUTLINE_URL,
+	OUTLINE_API_TOKEN,
+	OUTLINE_COLLECTION_ID,
+	OUTLINE_LABEL
 } from '$app/env/private';
 import { getRequestEvent } from '$app/server';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
@@ -15,12 +19,32 @@ import { resolve } from 'node:path';
 import { createDb } from '@commonsdb/db';
 import { createDiskStorage } from '@commonsdb/media';
 import { createAuth } from '@commonsdb/auth';
-import { applyIdpRole, provisionProfile } from '@commonsdb/core';
+import {
+	applyIdpRole,
+	outlineProvider,
+	provisionProfile,
+	registerKnowledgeProvider
+} from '@commonsdb/core';
 
 export const { db } = createDb(DATABASE_URL);
 
 /** Uploaded files (FileStorage port). Local disk; an S3 adapter can replace it per deployment. */
 export const storage = createDiskStorage(resolve(UPLOAD_DIR));
+
+/** Connected wikis (KnowledgeProvider port). Our own wiki needs no entry here. */
+if (OUTLINE_URL && OUTLINE_API_TOKEN && OUTLINE_COLLECTION_ID) {
+	registerKnowledgeProvider(
+		outlineProvider({
+			id: 'outline',
+			label: OUTLINE_LABEL || 'Outline',
+			baseUrl: OUTLINE_URL,
+			token: OUTLINE_API_TOKEN,
+			collection: OUTLINE_COLLECTION_ID,
+			attachmentUrl: (id) => `/wiki/ext/outline/attachments/${id}`,
+			entryUrl: (ref) => `/wiki/ext/outline/${ref}`
+		})
+	);
+}
 
 export const loginMethods = {
 	keycloak: Boolean(KEYCLOAK_ISSUER && KEYCLOAK_CLIENT_ID),

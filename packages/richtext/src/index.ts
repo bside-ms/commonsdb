@@ -123,3 +123,4 @@ export function fromPlainText(text: string): RichTextDoc | null {
 }
 
 export { toMarkdown } from './markdown.ts';
+export { markdownToHtml, type MarkdownToHtmlOptions } from './from-markdown.ts';

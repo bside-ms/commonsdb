@@ -16,5 +16,6 @@ export function slugify(title: string): string {
 		.replace(/^-+|-+$/g, '')
 		.slice(0, 80)
 		.replace(/-+$/, '');
-	return s || 'seite';
+	if (!s) return 'seite';
+	return s === 'ext' ? 'ext-1' : s;
 }

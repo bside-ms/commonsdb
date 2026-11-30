@@ -24,8 +24,11 @@
 		superadmin: m.role_superadmin
 	};
 	// with Keycloak roles: only admin ↔ superadmin, and only for admins
-	const roleOptions = (idpManaged ? (['admin', 'superadmin'] as const) : PLATFORM_ROLES).map(
-		(value) => ({ value, label: roleNames[value]() })
+	const roleOptions = $derived(
+		(idpManaged ? (['admin', 'superadmin'] as const) : PLATFORM_ROLES).map((value) => ({
+			value,
+			label: roleNames[value]()
+		}))
 	);
 	const canChangeRole = $derived(!idpManaged || member.role !== 'member');
 

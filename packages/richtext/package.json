@@ -14,10 +14,13 @@
 		"@tiptap/core": "^3.33.0",
 		"@tiptap/pm": "^3.33.0",
 		"@tiptap/starter-kit": "^3.33.0",
-		"@tiptap/static-renderer": "^3.33.0"
+		"@tiptap/static-renderer": "^3.33.0",
+		"marked": "^18.3.0",
+		"sanitize-html": "^2.18.2"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",
+		"@types/sanitize-html": "^2.16.2",
 		"typescript": "catalog:"
 	}
 }

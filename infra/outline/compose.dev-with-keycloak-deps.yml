@@ -2,5 +2,5 @@
 # docker compose -f docker-compose.yml -f infra/outline/compose.dev.yml -f infra/outline/compose.dev-with-keycloak-deps.yml up
 services:
   outline:
-    depends_on: [ outline-db, outline-redis, keycloak ]
-    networks: [ keycloak, default ]
+    depends_on: [outline-db, outline-redis, keycloak]
+    networks: [keycloak, default]

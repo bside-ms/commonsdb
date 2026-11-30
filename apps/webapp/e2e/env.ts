@@ -23,5 +23,9 @@ export const TEST_ENV = {
 	// empty = Keycloak off, even if the dev .env configures it
 	KEYCLOAK_ISSUER: '',
 	KEYCLOAK_CLIENT_ID: '',
-	KEYCLOAK_CLIENT_SECRET: ''
+	KEYCLOAK_CLIENT_SECRET: '',
+	// empty = Outline off, even if the dev .env configures it
+	OUTLINE_URL: '',
+	OUTLINE_API_TOKEN: '',
+	OUTLINE_COLLECTION_ID: ''
 };

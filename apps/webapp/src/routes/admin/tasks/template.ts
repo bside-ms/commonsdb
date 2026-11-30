@@ -7,6 +7,9 @@ import type { AdminSeries, AdminShift, LinkView } from '@commonsdb/core';
 import type { RichTextDoc } from '@commonsdb/richtext';
 import { hoursValue } from '#lib/format.ts';
 
+/** One link as the form posts it; title only for web pages. */
+export type LinkFormData = { key: string; title?: string };
+
 /** One shift row: id for existing shifts, '' for new ones; times '' = none. */
 export type ShiftFormData = {
 	id: string;
@@ -27,8 +30,8 @@ export type TemplateFormData = {
 	bring?: string;
 	physicalDemands?: string;
 	shifts: ShiftFormData[];
-	/** Wiki pages as keys 'builtin:<page id>'. */
-	links?: string[];
+	/** builtin:<page id>, <provider>:<ref> or url:<url> (ROADMAP 6d). */
+	links?: LinkFormData[];
 	/** A new photo; stored by the remote function, core only sees its id. */
 	image?: File;
 	removeImage?: boolean;
@@ -83,7 +86,7 @@ export function templateInitial(
 			: [EMPTY_SHIFT],
 		imageId: source?.imageId ?? '',
 		imageAlt: source?.imageAlt ?? '',
-		links: source?.links?.map((l) => l.key) ?? [],
+		links: source?.links?.map((l) => ({ key: l.key, title: l.title })) ?? [],
 		linkViews: source?.links ?? []
 	};
 }

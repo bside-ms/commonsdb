@@ -19,7 +19,7 @@
 	import { Button, Checkbox, Editor, FormField, Input, Select, Textarea } from '#lib/ui';
 	import ImageField from './ImageField.svelte';
 	import ShiftStatusBadge from './ShiftStatusBadge.svelte';
-	import WikiLinks from './WikiLinks.svelte';
+	import TaskLinks from './TaskLinks.svelte';
 	import {
 		EMPTY_SHIFT,
 		type ShiftFormData,
@@ -231,4 +231,4 @@
 	/>
 </fieldset>
 
-<WikiLinks fields={f} initial={initial.links} views={initial.linkViews} />
+<TaskLinks fields={f} initial={initial.links} views={initial.linkViews} />

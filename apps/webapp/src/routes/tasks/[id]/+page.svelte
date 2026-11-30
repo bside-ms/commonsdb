@@ -13,7 +13,7 @@
 	(the modal is portalled out of the <form>).
 -->
 <script lang="ts">
-	import { ArrowLeft } from '@lucide/svelte';
+	import { ArrowLeft, ExternalLink } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
@@ -131,20 +131,36 @@
 		{/if}
 
 		<RichText html={task.descriptionHtml} />
-
 		{#if task.links.length > 0}
-			<section aria-labelledby="wiki-heading">
-				<h2 id="wiki-heading" class="text-h3">{m.task_wiki_title()}</h2>
+			<section aria-labelledby="links-heading">
+				<h2 id="links-heading" class="text-h3">{m.task_links_title()}</h2>
 				<ul class="mt-2 grid gap-3">
 					{#each task.links as link (link.key)}
+						{@const t = link.target}
 						<li class="border-l-4 border-area-qual pl-3">
-							{#if link.slug}
-								<a href={resolve('/wiki/[slug]', { slug: link.slug })} class="font-semibold"
+							{#if t.kind === 'builtin'}
+								<a href={resolve('/wiki/[slug]', { slug: t.slug })} class="font-semibold"
 									>{link.title}</a
 								>
 								{#if link.preview}
 									<p class="mt-0.5 text-small text-muted">{link.preview}</p>
 								{/if}
+							{:else if t.kind === 'provider'}
+								<a
+									href={resolve('/wiki/ext/[provider]/[ref]', { provider: t.provider, ref: t.ref })}
+									class="font-semibold">{link.title}</a
+								>
+								{#if t.label}
+									<p class="mt-0.5 text-small text-muted">{t.label}</p>
+								{/if}
+							{:else if t.kind === 'url'}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+								<a href={t.url} target="_blank" rel="noopener noreferrer" class="font-semibold">
+									{link.title}
+									<ExternalLink class="inline size-3.5" strokeWidth={2} aria-hidden="true" />
+									<span class="sr-only">{m.link_opens_new_tab()}</span>
+								</a>
+								<p class="mt-0.5 text-small text-muted">{t.host}</p>
 							{:else}
 								<span class="font-semibold text-muted">{link.title}</span>
 								<p class="mt-0.5 text-small text-muted">{m.wiki_link_unavailable()}</p>

@@ -32,7 +32,8 @@ import {
 	listTaskLinks,
 	setLinks,
 	type LinkView,
-	type TaskLink
+	type TaskLink,
+	type LinkInput
 } from '../knowledge/links.ts';
 import { assertSuperadmin, type Actor } from '../roles.ts';
 import { assertUsableImage } from './images.ts';
@@ -627,7 +628,7 @@ async function insertTaskWithShifts(
 	actor: Actor,
 	fields: TaskFields,
 	shifts: Omit<ShiftData, 'id'>[],
-	links: string[]
+	links: (string | LinkInput)[]
 ): Promise<string> {
 	const [t] = await tx
 		.insert(task)

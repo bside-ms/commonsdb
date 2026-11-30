@@ -19,6 +19,7 @@ import {
 	deleteTask,
 	duplicateTask,
 	getTaskForAdmin,
+	listKnowledgeProviders,
 	listManageableCategories,
 	listTasksForAdmin,
 	releaseShift,
@@ -62,15 +63,38 @@ export const adminTask = query(Id, async (id) => {
 	return { ...task, descriptionHtml: toHtml('description', task.description) };
 });
 
-/** Wiki pages for the link picker of the task and series forms. */
-export const wikiLinkSearch = query(v.string(), async (q) => {
+/**
+ * Search for the link picker of the task and series forms: our wiki and
+ * every connected one, in parallel. A source that fails or is slow shows
+ * as `failed`, the others still answer.
+ */
+export const linkSearch = query(v.string(), async (q) => {
 	requireAdmin();
 	if (q.trim().length < 2) return [];
-	return (await searchWiki(db, q, 8)).map((h) => ({
-		key: `builtin:${h.id}`,
-		title: h.title,
-		snippet: h.snippet?.replace(/[«»]/g, '') ?? null
+	const plain = (s: string | null) => s?.replace(/[«»]/g, '') ?? null;
+
+	const builtin = searchWiki(db, q, 8).then((hits) => ({
+		provider: 'builtin',
+		label: null as string | null,
+		failed: false,
+		hits: hits.map((h) => ({ key: `builtin:${h.id}`, title: h.title, snippet: plain(h.snippet) }))
 	}));
+	const external = listKnowledgeProviders().map((p) =>
+		p.search(q, 8).then(
+			(hits) => ({
+				provider: p.id,
+				label: p.label ?? p.id,
+				failed: false,
+				hits: hits.map((h) => ({
+					key: `${p.id}:${h.ref}`,
+					title: h.title,
+					snippet: plain(h.snippet)
+				}))
+			}),
+			() => ({ provider: p.id, label: p.label ?? p.id, failed: true, hits: [] })
+		)
+	);
+	return Promise.all([builtin, ...external]);
 });
 
 // ---- writes ---------------------------------------------------------------

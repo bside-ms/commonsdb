@@ -472,11 +472,7 @@ cached_title)` is provider-neutral. Tasks and series templates get a
 - `richtext`: profile `wiki` (h2/h3, quotes, code, strike, rules,
   lists, links; no images until uploads exist) and `toMarkdown`
   (own serializer, no dependency).
-- Later (Outline adapter): the port returns sanitised HTML, so external
-  entries render in the app. Outline's Markdown → HTML on our server;
-  attachments go through an authenticated proxy route of ours (Outline
-  URLs need its login); one API token, limited to one collection; short
-  cache; editing stays in Outline (`editUrl`).
+- Outline adapter: see 6d.
 - UI: `/wiki` (search via ?q, page tree), `/wiki/[slug]` (breadcrumbs,
   subpages; admins: edit, subpage, Markdown, delete), `/wiki/new`
   (?parent), `/wiki/[slug]/edit` (+ move), `/wiki/[slug]/history`
@@ -579,6 +575,14 @@ Status: **planned.**
   show their cached title.
 - Local dev: `infra/outline/compose.dev.yml` (Outline + Postgres + Redis,
   login via local Keycloak).
+- Providers register in the composition root (`registerKnowledgeProvider`);
+  ids `builtin` and `url` are reserved. `/wiki/ext` is a route, so the
+  slug `ext` is reserved for built-in pages.
+- Titles of Outline links are fetched once when first linked; after that
+  (saving again, duplicating, series occurrences) they come from
+  `knowledge_link`, so Outline being down never blocks saving a task.
+- Attachments: images and PDFs inline, everything else as a download,
+  sandboxed CSP.
 
 ---
 

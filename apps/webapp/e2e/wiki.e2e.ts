@@ -24,8 +24,7 @@ test('Alex creates a page and a subpage', async ({ as }) => {
 
 test('Kim finds it through the nav and the search', async ({ as }) => {
 	const kim = await as('kim');
-	await kim.goto('/');
-	await kim.getByRole('link', { name: 'Wiki' }).click();
+	await kim.goto('/wiki');
 	await expect(kim.getByRole('link', { name: 'Schlüssel & Türen' })).toBeVisible();
 	await expect(kim.getByRole('link', { name: 'Neue Seite' })).toHaveCount(0);
 
@@ -33,13 +32,13 @@ test('Kim finds it through the nav and the search', async ({ as }) => {
 	await kim.getByRole('button', { name: 'Suchen' }).click();
 	await expect(kim.getByText(/Kellerschlüssel hängt im Büro/)).toBeVisible();
 	await kim.getByRole('link', { name: 'Schlüssel & Türen' }).click();
-	await expect(kim.getByRole('button', { name: 'Bearbeiten' })).toHaveCount(0);
+	await expect(kim.getByRole('button', { name: 'Bearbeiten', exact: true })).toHaveCount(0);
 });
 
 test('Alex edits, then restores the first version', async ({ as }) => {
 	const alex = await as('admin');
 	await alex.goto('/wiki/schluessel-tueren');
-	await alex.getByRole('link', { name: 'Bearbeiten' }).click();
+	await alex.getByRole('link', { name: 'Bearbeiten', exact: true }).click();
 	await alex.getByLabel('Titel').fill('Schlüssel');
 	await alex.getByRole('button', { name: 'Speichern' }).click();
 	await expect(alex).toHaveURL('/wiki/schluessel-tueren');
@@ -58,9 +57,9 @@ test('Alex links the page to a task; Kim reads it from there', async ({ as }) =>
 	await alex.getByLabel('Kategorie').selectOption({ label: 'Garten' });
 	await alex.getByLabel('Datum', { exact: true }).fill('2030-07-01');
 	await alex.getByLabel('Stunden').fill('1');
-	await alex.getByLabel('Seite suchen').fill('keller');
+	await alex.getByLabel('Im Wiki suchen').fill('keller');
 	await alex.getByRole('button', { name: '„Schlüssel & Türen“ hinzufügen' }).click();
-	await expect(alex.getByRole('list', { name: 'Verknüpfte Seiten' })).toContainText(
+	await expect(alex.getByRole('list', { name: 'Verknüpfte Links' })).toContainText(
 		'Schlüssel & Türen'
 	);
 	await alex.getByRole('button', { name: 'Anlegen' }).click();

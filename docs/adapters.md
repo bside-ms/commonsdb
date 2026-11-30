@@ -49,11 +49,28 @@ reference implementations)_
 - **You already have a shared calendar system** (CalDAV, Google
   Calendar, ...) → use or write the matching adapter.
 
+## `KnowledgeProvider`
+
+Where wiki entries live. The built-in wiki is always there; further
+sources are registered in `apps/webapp/src/lib/server/services.ts`.
+
+- **You use Outline** → set `OUTLINE_URL`, `OUTLINE_API_TOKEN` (an API
+  key of an account that can read the collection) and
+  `OUTLINE_COLLECTION_ID`. Only that collection is searchable and
+  readable; members read entries inside the app and need no Outline
+  account. Editing stays in Outline.
+- **Something else** → implement `KnowledgeProvider` (`search`, `get`,
+  optional `attachment`) from `packages/core/src/knowledge/provider.ts`
+  and register it with its own id. `get` returns sanitised HTML;
+  `markdownToHtml` from `@commonsdb/richtext` helps for Markdown sources.
+
 ## Writing a new adapter
 
 _(to be filled in as the interfaces stabilize: checklist, testing
 expectations, how to register it in the composition root, where to submit
 it if you'd like it merged upstream for others to reuse)_
+
+Env variables are declared in apps/webapp/src/env.ts; a new adapter's settings go there too.
 
 ## What you don't need to adapt
 
