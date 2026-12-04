@@ -166,6 +166,12 @@ on the start page). Tested in core (integration, PGlite) and end to end
   shifts. Saving needs at least one category the actor manages; the
   others may be anyone's. Occurrences copy their series' categories.
   Suggestions keep a single optional category (the member's guess).
+- **Admin task list** (prototype 2026-10): tabs by state, computed in core
+  (`adminTaskState`: open, taken, waiting, done, expired; deleted stays a
+  view of its own). "Warten auf Bestätigung" leads to the confirmation
+  page instead of repeating it. Search covers title, place and people on
+  a shift; areas and categories filter as multi-select chips; "only once"
+  hides series occurrences. No drafts yet (the prototype has them).
 - Shift hours are stored as integer tenths (`hours_tenths`, 15 = 1.5 h).
   Repros are hours 1:1, so this settles repro storage for slice 3.
 - Shift status codes: `open | taken | reported | confirmed`; German
@@ -699,6 +705,49 @@ Decided:
 - Leads see report notes: the Aktion page lists the Aktion's reported shifts (listConfirmationsForAction): leads all,
   admins by category, everyone else none.
 - ConfirmationRow moved to lib/components; forms and task link are props (admin queue vs. Aktion page).
+
+---
+
+## Prototype 2026-10 alignment
+
+Reviewed against `prototyp_2026-10.html`. Admin side first, then members.
+
+**Done:** tasks in several categories, category management
+(`/admin/categories`), admin task list (tabs, banner, chips, search by
+person, "only once"), admin nav order and confirmation badge.
+
+**Admin, left open:**
+
+- **Drafts.** The prototype has an "Entwürfe" tab: tasks invisible to
+  members, with a "Fehlt noch" list and "Veröffentlichen". Needs a draft
+  state on `task` (and a rule for what may be missing), so its own slice.
+- **Message the person on a shift.** "Angenommen" rows have a "Nachricht"
+  button in the prototype. We have task chats and admin threads, but no
+  admin-starts-a-thread-with-this-person entry point yet.
+- **"Meine Interessen" chip** in the admin and member filters. Needs
+  profile interests as category ids instead of the current JSON.
+- **Create a category from the task form.** Small "Neue Kategorie" panel,
+  new category ticked straight away. Superadmins only.
+- **Category order.** New ones go last; no drag ordering yet.
+- **"Warten" count ignores filters.** Tab, banner and nav badge show the
+  same unfiltered number on purpose. Revisit if admins find it confusing.
+
+**Members, next (in this order):**
+
+1. **Task view.** Photo and facts side by side; description before
+   shifts; one "Diese Schicht annehmen" per shift instead of the sticky
+   card with radios; "Schon dabei: …"; "Weitere Termine" for series.
+2. **Task list.** Card grid; one card per series with "und N weitere
+   Termine"; badges Heute machbar / Dringend / Gemeinsam / Rhythmus;
+   toggles first, areas and categories (multi-select) behind "Mehr
+   Filter"; one list, no "Meine / Offen" split.
+3. **Start page.** Own tasks as boxes with Erledigt melden / Abgeben;
+   reported shifts as "Warten auf Bestätigung"; pending repros under the
+   balance (see below); empty state with "Spontan Zeit?" →
+   `/tasks?now=1`.
+
+**Needs a decision first:** thank-you card, "Feedback zur App" (both
+below), and sharing a task (public task URL).
 
 ---
 

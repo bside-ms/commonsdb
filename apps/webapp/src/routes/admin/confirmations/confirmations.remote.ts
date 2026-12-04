@@ -5,7 +5,12 @@
  */
 import { form, query } from '$app/server';
 import * as v from 'valibot';
-import { confirmShift, listConfirmations, sendBackShift } from '@commonsdb/core';
+import {
+	confirmShift,
+	countConfirmations,
+	listConfirmations,
+	sendBackShift
+} from '@commonsdb/core';
 import { db } from '#lib/server/services.ts';
 import { requireAdmin, toFormIssues, toHttpError } from '#lib/server/guards.ts';
 
@@ -14,6 +19,9 @@ const Id = v.pipe(v.string(), v.uuid());
 export const confirmations = query(async () =>
 	listConfirmations(db, requireAdmin()).catch(toHttpError)
 );
+
+/** Reported shifts this admin can confirm: nav badge and the task list banner. */
+export const confirmationCount = query(async () => countConfirmations(db, requireAdmin()));
 
 export const confirm = form(
 	v.object({ shiftId: Id, hours: v.string(), note: v.optional(v.string()) }),

@@ -188,6 +188,31 @@ export const TaskFilter = v.object({
 });
 export type TaskFilter = v.InferInput<typeof TaskFilter>;
 
+const idList = v.pipe(
+	v.optional(v.union([v.string(), v.array(v.string())]), []),
+	v.transform((x) => (Array.isArray(x) ? x : [x])),
+	// unknown or malformed ids just don't filter (they come from URLs)
+	v.transform((ids) => ids.filter((id) => v.is(v.pipe(v.string(), v.uuid()), id))),
+	v.maxLength(50)
+);
+
+/**
+ * Admin task list. Areas and categories combine like the prototype's
+ * chips: a task matches when one of its categories is in a picked area,
+ * and (if categories are picked) one of them is a picked category.
+ */
+export const AdminTaskFilter = v.object({
+	/** Title, place, or the name of someone on a shift. */
+	q: v.pipe(v.optional(v.string(), ''), v.trim(), v.maxLength(100)),
+	superCategoryIds: idList,
+	categoryIds: idList,
+	/** Hide occurrences of series. */
+	onlyOnce: checkbox(),
+	deleted: checkbox()
+});
+
+export type AdminTaskFilter = v.InferInput<typeof AdminTaskFilter>;
+
 /** Reporting a shift as done. The note is optional. */
 export const ReportInput = v.object({
 	note: optionalText(1000, 'shift_note_too_long')

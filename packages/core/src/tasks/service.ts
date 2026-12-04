@@ -46,10 +46,18 @@ import {
 	setTaskCategories,
 	taskCategoryIds,
 	taskInCategories,
+	taskInSuperCategories,
 	taskInSuperCategory,
 	type CategoryRef
 } from './categories.ts';
-import { ReportInput, TaskFilter, TaskInput, type ShiftData, type TaskData } from './schema.ts';
+import {
+	AdminTaskFilter,
+	ReportInput,
+	TaskFilter,
+	TaskInput,
+	type ShiftData,
+	type TaskData
+} from './schema.ts';
 import {
 	byWindow,
 	hhmm,
@@ -57,6 +65,8 @@ import {
 	isTogether,
 	localToday,
 	parallelCount,
+	adminTaskState,
+	type AdminTaskState,
 	type ShiftWindow
 } from './shifts.ts';
 import { isPublishedAction } from '../actions/service.ts';
@@ -149,6 +159,8 @@ export type AdminShift = ShiftTimes & {
 
 export type AdminTaskListItem = Omit<TaskListItem, 'shifts'> & {
 	deleted: boolean;
+	/** The tab it belongs to (shifts.ts). */
+	state: AdminTaskState;
 	shifts: AdminShift[];
 };
 
@@ -557,8 +569,6 @@ export async function reportShift(db: Db, actor: Actor, shiftId: string, input: 
 // Admin side
 // ---------------------------------------------------------------------------
 
-export type AdminTaskFilter = TaskFilter & { deleted?: boolean };
-
 const toAdminShift = (s: ShiftRow): AdminShift => ({
 	id: s.id,
 	...timesOf(s),
@@ -568,20 +578,46 @@ const toAdminShift = (s: ShiftRow): AdminShift => ({
 	guest: s.guest
 });
 
-/** Tasks in (at least one of) the categories the admin manages; deleted ones on request. */
+/** Someone on one of the task's shifts (member or guest) matches. */
+const personOnTask = (db: Db, pattern: string) =>
+	exists(
+		db
+			.select({ one: sql`1` })
+			.from(shift)
+			.leftJoin(profile, eq(profile.userId, shift.assigneeId))
+			.leftJoin(shiftClaim, eq(shiftClaim.shiftId, shift.id))
+			.where(
+				and(
+					eq(shift.taskId, task.id),
+					or(ilike(profile.displayName, pattern), ilike(shiftClaim.guestName, pattern))
+				)
+			)
+	);
+
+/**
+ * Tasks in (at least one of) the categories the admin manages; deleted
+ * ones on request. Every item carries its `state`; the app splits them
+ * into tabs and counts them, so one query serves the whole page.
+ */
 export async function listTasksForAdmin(
 	db: Db,
 	actor: Actor,
-	filter: AdminTaskFilter = {}
+	filter: AdminTaskFilter = {},
+	{ today = localToday() }: { today?: string } = {}
 ): Promise<AdminTaskListItem[]> {
 	const scope = await manageableCategories(db, actor);
 	if (scope !== 'all' && scope.length === 0) return [];
 
-	const f = parse(TaskFilter, { q: filter.q, categoryId: filter.categoryId });
-	const where: SQL[] = [filter.deleted ? isNotNull(task.deletedAt) : isNull(task.deletedAt)];
+	const f = parse(AdminTaskFilter, filter);
+	const where: SQL[] = [f.deleted ? isNotNull(task.deletedAt) : isNull(task.deletedAt)];
 	if (scope !== 'all') where.push(taskInCategories(db, scope));
-	if (f.q) where.push(ilike(task.title, contains(f.q)));
-	if (f.categoryId) where.push(taskInCategories(db, [f.categoryId]));
+	if (f.q) {
+		const p = contains(f.q);
+		where.push(or(ilike(task.title, p), ilike(task.place, p), personOnTask(db, p))!);
+	}
+	if (f.superCategoryIds.length) where.push(taskInSuperCategories(db, f.superCategoryIds));
+	if (f.categoryIds.length) where.push(taskInCategories(db, f.categoryIds));
+	if (f.onlyOnce) where.push(isNull(task.seriesId));
 
 	const rows = await db
 		.select({ ...listColumns, deletedAt: task.deletedAt })
@@ -592,11 +628,15 @@ export async function listTasksForAdmin(
 	const ids = rows.map((r) => r.id);
 	const [shifts, categories] = await Promise.all([loadShifts(db, ids), categoriesOfTasks(db, ids)]);
 
-	return rows.map((r) => ({
-		...baseItem(r, categories),
-		deleted: r.deletedAt !== null,
-		shifts: (shifts.get(r.id) ?? []).map(toAdminShift)
-	}));
+	return rows.map((r) => {
+		const list = shifts.get(r.id) ?? [];
+		return {
+			...baseItem(r, categories),
+			deleted: r.deletedAt !== null,
+			state: adminTaskState(r, list, today),
+			shifts: list.map(toAdminShift)
+		};
+	});
 }
 
 /** The full task for the edit form, deleted or not. */

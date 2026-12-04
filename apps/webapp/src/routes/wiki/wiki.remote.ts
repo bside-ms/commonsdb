@@ -14,7 +14,7 @@ import {
 	getWikiPage,
 	getWikiRevision,
 	isAdmin,
-	type KnowledgeUnavailableError,
+	KnowledgeUnavailableError,
 	listDeletedWikiPages,
 	listWikiRevisions,
 	listWikiTree,

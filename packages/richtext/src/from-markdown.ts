@@ -85,7 +85,7 @@ export function markdownToHtml(markdown: string, options: MarkdownToHtmlOptions 
 			...Object.fromEntries(
 				Object.entries(HEADING).map(([from, to]) => [from, sanitizeHtml.simpleTransform(to, {})])
 			),
-			a: (_tag, attribs) => {
+			a: (_tag, attribs): sanitizeHtml.Tag => {
 				const href = attribs.href ? rewrite(attribs.href, 'a') : null;
 				if (!href || (!href.startsWith('/') && !isAllowedHref(href))) {
 					return { tagName: 'span', attribs: {} };
@@ -97,7 +97,7 @@ export function markdownToHtml(markdown: string, options: MarkdownToHtmlOptions 
 							attribs: { href, target: '_blank', rel: 'noopener noreferrer nofollow' }
 						};
 			},
-			img: (_tag, attribs) => {
+			img: (_tag, attribs): sanitizeHtml.Tag => {
 				const src = attribs.src ? rewrite(attribs.src, 'img') : null;
 				const ok = src && (src.startsWith('/') || /^https:/.test(src));
 				return {

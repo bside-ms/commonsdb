@@ -226,7 +226,7 @@
 			<FormField label={m.task_link_title()} optional>
 				<Input bind:value={urlTitle} maxlength={200} autocomplete="off" />
 			</FormField>
-			<Button type="button" variant="secondary" disabled={!url.trim()} onclick={addUrl}>
+			<Button type="button" variant="ghost" disabled={!url.trim()} onclick={addUrl}>
 				{m.task_link_add_url()}
 			</Button>
 		</div>

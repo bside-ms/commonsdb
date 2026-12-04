@@ -16,6 +16,7 @@
 	import { unreadCount } from './messages/messages.remote';
 	import { adminUnread } from './admin/messages/messages.remote';
 	import { openSuggestionCount } from './admin/suggestions/suggestions.remote';
+	import { confirmationCount } from './admin/confirmations/confirmations.remote';
 	import LogoutButton from '#lib/components/LogoutButton.svelte';
 
 	let { children, data }: LayoutProps = $props();
@@ -35,6 +36,7 @@
 	let unread = $state(0);
 	let adminUnreadCount = $state(0);
 	let openSuggestions = $state(0);
+	let toConfirm = $state(0);
 	// re-read on every page change (path), so opening a conversation clears it
 	$effect(() => {
 		void page.url.pathname;
@@ -48,9 +50,9 @@
 			unread = await q;
 		}
 		if (admin) {
-			const counts = [adminUnread(), openSuggestionCount()] as const;
+			const counts = [adminUnread(), openSuggestionCount(), confirmationCount()] as const;
 			await Promise.all(counts.map((q) => q.refresh()));
-			[adminUnreadCount, openSuggestions] = await Promise.all(counts);
+			[adminUnreadCount, openSuggestions, toConfirm] = await Promise.all(counts);
 		}
 	}
 </script>
@@ -65,7 +67,11 @@
 	{@const user = data.user}
 	<AppShell
 		variant="admin"
-		items={adminNav(user, { unread: adminUnreadCount, suggestions: openSuggestions })}
+		items={adminNav(user, {
+			confirmations: toConfirm,
+			unread: adminUnreadCount,
+			suggestions: openSuggestions
+		})}
 		homeHref={resolve('/admin')}
 		title={m.nav_admin()}
 		stage={{ label: m.app_stage(), srLabel: m.app_stage_label(), href: resolve('/about') }}
@@ -82,6 +88,9 @@
 				<a href={resolve('/')} class="text-small font-semibold underline underline-offset-3"
 					>{m.nav_back_to_app()}</a
 				>
+				<p class="text-tiny text-muted">
+					{user.isSuperadmin ? m.admin_role_superadmin() : m.admin_role_admin()}
+				</p>
 				<LogoutButton />
 			</div>
 		{/snippet}

@@ -58,17 +58,27 @@ export const memberMoreNav = ({ unread = 0 }: { unread?: number } = {}): NavItem
 ];
 
 /**
+ * Admin nav in the prototype's order, our extras (Aktionen, Gast-Codes,
+ * Zuständigkeiten) at the end.
+ * `confirmations`: reported shifts this admin can confirm.
  * `unread`: open admin threads in the admin's categories with something new.
  * `suggestions`: open suggestions in the admin's categories (and uncategorised ones).
  */
 export const adminNav = (
 	user: { isSuperadmin: boolean },
-	{ unread = 0, suggestions = 0 } = {}
+	{ confirmations = 0, unread = 0, suggestions = 0 } = {}
 ): NavItem[] => [
 	{ href: resolve('/admin/tasks'), label: m.admin_nav_tasks(), icon: SquareCheck },
+	{
+		href: resolve('/admin/confirmations'),
+		label: m.admin_nav_confirmations(),
+		icon: CheckCheck,
+		count: confirmations,
+		countLabel: confirmations
+			? m.admin_nav_confirmations_waiting({ count: confirmations })
+			: undefined
+	},
 	{ href: resolve('/admin/series'), label: m.admin_nav_series(), icon: Repeat },
-	{ href: resolve('/admin/actions'), label: m.admin_nav_actions(), icon: CalendarDays },
-	{ href: resolve('/admin/guest-claims'), label: m.admin_nav_guest_claims(), icon: Ticket },
 	{
 		href: resolve('/admin/suggestions'),
 		label: m.admin_nav_suggestions(),
@@ -76,8 +86,6 @@ export const adminNav = (
 		count: suggestions,
 		countLabel: suggestions ? m.admin_nav_suggestions_open({ count: suggestions }) : undefined
 	},
-	{ href: resolve('/admin/confirmations'), label: m.admin_nav_confirmations(), icon: CheckCheck },
-	{ href: resolve('/admin/news'), label: m.admin_nav_news(), icon: Newspaper },
 	{
 		href: resolve('/admin/messages'),
 		label: m.admin_nav_messages(),
@@ -88,8 +96,13 @@ export const adminNav = (
 	...(user.isSuperadmin
 		? [
 				{ href: resolve('/admin/members'), label: m.admin_nav_members(), icon: Users },
-				{ href: resolve('/admin/categories'), label: m.admin_nav_categories(), icon: Tags },
-				{ href: resolve('/admin/capabilities'), label: m.admin_nav_capabilities(), icon: KeyRound }
+				{ href: resolve('/admin/categories'), label: m.admin_nav_categories(), icon: Tags }
 			]
+		: []),
+	{ href: resolve('/admin/news'), label: m.admin_nav_news(), icon: Newspaper },
+	{ href: resolve('/admin/actions'), label: m.admin_nav_actions(), icon: CalendarDays },
+	{ href: resolve('/admin/guest-claims'), label: m.admin_nav_guest_claims(), icon: Ticket },
+	...(user.isSuperadmin
+		? [{ href: resolve('/admin/capabilities'), label: m.admin_nav_capabilities(), icon: KeyRound }]
 		: [])
 ];

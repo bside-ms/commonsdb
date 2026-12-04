@@ -94,6 +94,11 @@ export async function listConfirmations(db: Db, actor: Actor): Promise<Confirmat
 	return selectReported(db, actor, scope === 'all' ? [] : [taskInCategories(db, scope)]);
 }
 
+/** How many reported shifts wait for this admin (nav badge, banner). */
+export async function countConfirmations(db: Db, actor: Actor): Promise<number> {
+	return (await listConfirmations(db, actor)).filter((c) => c.canConfirm).length;
+}
+
 /**
  * Reported shifts of one Aktion, for its page. Leads in the window see
  * all of them; admins those in their categories; everyone else none.

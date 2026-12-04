@@ -8,7 +8,7 @@
  * is enough. No window means "any time": it overlaps everything, as in the
  * prototype (people can arrange to meet).
  */
-import type { WhenKind } from '@commonsdb/db/schema';
+import type { ShiftStatus, WhenKind } from '@commonsdb/db/schema';
 
 export type ShiftWindow = {
 	startsTime: string | null;
@@ -72,6 +72,31 @@ export function isDoableNow(
 export function localToday(timeZone = 'Europe/Berlin', now = new Date()): string {
 	// en-CA formats as YYYY-MM-DD
 	return new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
+}
+
+/**
+ * Where a task stands, for the admin list's tabs (prototype `taskState`):
+ * - waiting: a shift is reported and waits for confirmation
+ * - done: every shift is confirmed
+ * - expired: its day (or range) is over and nobody took a shift
+ * - taken: someone holds or did a shift
+ * - open: otherwise
+ */
+export type AdminTaskState = 'open' | 'taken' | 'waiting' | 'done' | 'expired';
+
+export const ADMIN_TASK_STATES = ['open', 'taken', 'waiting', 'done', 'expired'] as const;
+
+export function adminTaskState(
+	task: { startsOn: string; endsOn: string | null },
+	shifts: { status: ShiftStatus }[],
+	today: string
+): AdminTaskState {
+	const st = shifts.map((s) => s.status);
+	if (st.includes('reported')) return 'waiting';
+	if (st.length > 0 && st.every((x) => x === 'confirmed')) return 'done';
+	const held = st.includes('taken') || st.includes('confirmed');
+	if (!held && (task.endsOn ?? task.startsOn) < today) return 'expired';
+	return held ? 'taken' : 'open';
 }
 
 /** Display order: timed shifts by start, untimed ones last; stable otherwise. */

@@ -51,15 +51,16 @@ export const assignableCategories = query(async () =>
 export const adminTasks = query(
 	v.object({
 		q: v.optional(v.string()),
-		categoryId: v.optional(v.string()),
+		superCategoryIds: v.optional(v.array(v.string())),
+		categoryIds: v.optional(v.array(v.string())),
+		onlyOnce: v.optional(v.boolean()),
 		deleted: v.optional(v.boolean())
 	}),
-	async ({ categoryId, ...filter }) => {
+	async (filter) => {
 		const actor = requireAdmin();
 		await topUpSeries();
-		// straight from ?category=: anything that isn't a uuid means "all"
-		const category = v.is(Id, categoryId) ? categoryId : undefined;
-		return listTasksForAdmin(db, actor, { ...filter, categoryId: category }).catch(toHttpError);
+		// straight from the URL: core drops ids that aren't uuids
+		return listTasksForAdmin(db, actor, filter).catch(toHttpError);
 	}
 );
 

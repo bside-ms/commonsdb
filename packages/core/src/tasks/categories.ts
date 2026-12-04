@@ -100,6 +100,18 @@ export const taskInSuperCategory = (db: Db, superCategoryId: string): SQL =>
 			.where(and(eq(taskCategory.taskId, task.id), eq(category.superCategoryId, superCategoryId)))
 	);
 
+/** The task has a category under one of these super categories. */
+export const taskInSuperCategories = (db: Db, superCategoryIds: string[]): SQL =>
+	exists(
+		db
+			.select({ one: sql`1` })
+			.from(taskCategory)
+			.innerJoin(category, eq(category.id, taskCategory.categoryId))
+			.where(
+				and(eq(taskCategory.taskId, task.id), inArray(category.superCategoryId, superCategoryIds))
+			)
+	);
+
 /** The series is in one of these categories. */
 export const seriesInCategories = (db: Db, categoryIds: string[]): SQL =>
 	exists(
