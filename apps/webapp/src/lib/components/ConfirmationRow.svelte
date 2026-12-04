@@ -41,7 +41,7 @@
 <li class="grid gap-4 px-4 py-4 lg:grid-cols-[1fr_22rem]">
 	<div class="min-w-0">
 		<div class="flex flex-wrap gap-1.5">
-			<Badge outline>{item.category.name}</Badge>
+			{#each item.categories as c (c.id)}<Badge outline>{c.name}</Badge>{/each}
 			{#if item.task.deleted}
 				<Badge>{m.task_deleted()}</Badge>
 			{/if}

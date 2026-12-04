@@ -58,7 +58,7 @@ beforeEach(async () => {
 /** Weekly on tomorrow's weekday, two shifts; override what a test is about. */
 const input = (over: Record<string, unknown> = {}) => ({
 	title: 'Bar putzen',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	shifts: [
 		{ startsTime: '18:00', endsTime: '20:00', hours: 2 },
 		{ startsTime: '18:00', endsTime: '20:00', hours: 2 }
@@ -160,7 +160,7 @@ describe('createSeries', () => {
 
 	test('only in categories the admin manages', async () => {
 		assert.deepEqual(
-			await codeOf(() => createSeries(db, admin, input({ categoryId: cat.Kochen }))),
+			await codeOf(() => createSeries(db, admin, input({ categoryIds: [cat.Kochen] }))),
 			{ code: 'forbidden' }
 		);
 		assert.deepEqual(await codeOf(() => createSeries(db, kim, input())), { code: 'forbidden' });
@@ -414,7 +414,7 @@ describe('previewSeries', () => {
 describe('listSeriesForAdmin', () => {
 	test('scoped; upcoming occurrences with free shifts and who is on them', async () => {
 		const id = await createSeries(db, admin, input());
-		await createSeries(db, superadmin, input({ title: 'Suppe', categoryId: cat.Kochen }));
+		await createSeries(db, superadmin, input({ title: 'Suppe', categoryIds: [cat.Kochen] }));
 		const [first] = await occurrences(id);
 		await takeShift(db, kim, (await getTaskForAdmin(db, admin, first.id)).shifts[0].id);
 

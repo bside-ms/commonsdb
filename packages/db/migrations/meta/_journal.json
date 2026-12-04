@@ -120,6 +120,13 @@
       "when": 1795780152321,
       "tag": "0016_guest_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796060210648,
+      "tag": "0017_task_categories",
+      "breakpoints": true
     }
   ]
 }

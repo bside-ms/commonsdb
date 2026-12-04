@@ -83,10 +83,7 @@ export const taskSeries = pgTable(
 	'task_series',
 	{
 		id: uuid('id').primaryKey().defaultRandom(),
-		// template: the same fields as task
-		categoryId: uuid('category_id')
-			.notNull()
-			.references(() => category.id, { onDelete: 'restrict' }),
+		// template: the same fields as task (categories: task_series_category)
 		title: text('title').notNull(),
 		description: jsonb('description').$type<RichTextDoc>(),
 		urgent: boolean('urgent').notNull().default(false),
@@ -118,7 +115,6 @@ export const taskSeries = pgTable(
 		...timestamps
 	},
 	(t) => [
-		index('task_series_category_idx').on(t.categoryId),
 		index('task_series_image_idx').on(t.imageId),
 		check('task_series_until_check', sql`${t.until} is null or ${t.until} >= ${t.anchor}`),
 		check('task_series_min_gap_check', sql`${t.minGapDays} between 0 and 365`),
@@ -130,9 +126,7 @@ export const task = pgTable(
 	'task',
 	{
 		id: uuid('id').primaryKey().defaultRandom(),
-		categoryId: uuid('category_id')
-			.notNull()
-			.references(() => category.id, { onDelete: 'restrict' }),
+		// categories: task_category
 		title: text('title').notNull(),
 		description: jsonb('description').$type<RichTextDoc>(),
 		urgent: boolean('urgent').notNull().default(false),
@@ -162,7 +156,6 @@ export const task = pgTable(
 		...timestamps
 	},
 	(t) => [
-		index('task_category_idx').on(t.categoryId),
 		index('task_series_idx').on(t.seriesId),
 		index('task_image_idx').on(t.imageId),
 		index('task_action_idx').on(t.actionId),
@@ -174,6 +167,46 @@ export const task = pgTable(
 			'task_when_check',
 			sql`(${t.whenKind} = 'date' and ${t.endsOn} is null) or (${t.whenKind} = 'range' and ${t.endsOn} is not null and ${t.endsOn} >= ${t.startsOn})`
 		)
+	]
+);
+
+/**
+ * A task's categories (at least one, in form order). Every admin of any
+ * of them manages the task (ROADMAP, "Tasks in several categories").
+ * A category in use can't be deleted (restrict).
+ */
+export const taskCategory = pgTable(
+	'task_category',
+	{
+		taskId: uuid('task_id')
+			.notNull()
+			.references(() => task.id, { onDelete: 'cascade' }),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => category.id, { onDelete: 'restrict' }),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [
+		primaryKey({ columns: [t.taskId, t.categoryId] }),
+		index('task_category_category_idx').on(t.categoryId)
+	]
+);
+
+/** A series' categories; occurrences get a copy. */
+export const taskSeriesCategory = pgTable(
+	'task_series_category',
+	{
+		seriesId: uuid('series_id')
+			.notNull()
+			.references(() => taskSeries.id, { onDelete: 'cascade' }),
+		categoryId: uuid('category_id')
+			.notNull()
+			.references(() => category.id, { onDelete: 'restrict' }),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [
+		primaryKey({ columns: [t.seriesId, t.categoryId] }),
+		index('task_series_category_category_idx').on(t.categoryId)
 	]
 );
 
@@ -240,7 +273,8 @@ export const categoryRelations = relations(category, ({ one, many }) => ({
 		fields: [category.superCategoryId],
 		references: [superCategory.id]
 	}),
-	tasks: many(task),
+	tasks: many(taskCategory),
+	series: many(taskSeriesCategory),
 	capabilities: many(capability)
 }));
 
@@ -250,15 +284,25 @@ export const capabilityRelations = relations(capability, ({ one }) => ({
 }));
 
 export const taskSeriesRelations = relations(taskSeries, ({ one, many }) => ({
-	category: one(category, { fields: [taskSeries.categoryId], references: [category.id] }),
+	categories: many(taskSeriesCategory),
 	occurrences: many(task)
 }));
 
 export const taskRelations = relations(task, ({ one, many }) => ({
-	category: one(category, { fields: [task.categoryId], references: [category.id] }),
+	categories: many(taskCategory),
 	series: one(taskSeries, { fields: [task.seriesId], references: [taskSeries.id] }),
 	shifts: many(shift),
 	action: one(action, { fields: [task.actionId], references: [action.id] })
+}));
+
+export const taskCategoryRelations = relations(taskCategory, ({ one }) => ({
+	task: one(task, { fields: [taskCategory.taskId], references: [task.id] }),
+	category: one(category, { fields: [taskCategory.categoryId], references: [category.id] })
+}));
+
+export const taskSeriesCategoryRelations = relations(taskSeriesCategory, ({ one }) => ({
+	series: one(taskSeries, { fields: [taskSeriesCategory.seriesId], references: [taskSeries.id] }),
+	category: one(category, { fields: [taskSeriesCategory.categoryId], references: [category.id] })
 }));
 
 export const shiftRelations = relations(shift, ({ one }) => ({

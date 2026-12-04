@@ -7,7 +7,7 @@
 	import type { AdminTaskListItem } from '@commonsdb/core';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatHours, formatWhen } from '#lib/format.ts';
+	import { categoryNames, formatHours, formatWhen } from '#lib/format.ts';
 	import { mediaUrl } from '#lib/media.ts';
 	import { Badge, Button, Thumb, toast } from '#lib/ui';
 	import { duplicate, remove, restore } from './tasks.remote';
@@ -37,7 +37,7 @@
 			</a>
 		</h2>
 		<p class="mt-0.5 text-small text-muted">
-			{task.category.name} · {formatWhen(task)} ·
+			{categoryNames(task.categories)} · {formatWhen(task)} ·
 			{total === 1
 				? formatHours(task.shifts[0].hoursTenths)
 				: m.task_shifts_count({ count: total })}

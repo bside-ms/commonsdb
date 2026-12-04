@@ -19,6 +19,7 @@ import {
 	deleteTask,
 	duplicateTask,
 	getTaskForAdmin,
+	listAssignableCategories,
 	listKnowledgeProviders,
 	listManageableCategories,
 	listTasksForAdmin,
@@ -39,8 +40,13 @@ import type { TemplateFormData } from './template.ts';
 
 const Id = v.pipe(v.string(), v.uuid());
 
-/** Categories this admin may use (all of them for superadmins). */
+/** Categories this admin manages (all of them for superadmins): list filters. */
 export const manageableCategories = query(async () => listManageableCategories(db, requireAdmin()));
+
+/** Every category, own ones flagged: the task and series forms. */
+export const assignableCategories = query(async () =>
+	listAssignableCategories(db, requireAdmin()).catch(toHttpError)
+);
 
 export const adminTasks = query(
 	v.object({

@@ -13,7 +13,7 @@ import { fromPlainText, toHtml } from '@commonsdb/richtext';
 import {
 	countOpenSuggestions,
 	getSuggestionForAdmin,
-	listManageableCategories,
+	listAssignableCategories,
 	listSuggestionsForAdmin,
 	rejectSuggestion,
 	SUGGESTION_STATUSES
@@ -36,17 +36,17 @@ export const adminSuggestion = query(Id, async (id) => {
 	const actor = requireAdmin();
 	const [s, categories] = await Promise.all([
 		getSuggestionForAdmin(db, actor, id).catch(toHttpError),
-		listManageableCategories(db, actor)
+		listAssignableCategories(db, actor)
 	]);
-	// the member's guess only if this admin may use it; otherwise they pick
-	const usable = categories.some((g) => g.categories.some((c) => c.id === s.categoryId));
+	// the member's guess only if this admin is responsible for it; otherwise they pick
+	const usable = categories.some((g) => g.categories.some((c) => c.mine && c.id === s.categoryId));
 	const description = s.body ? fromPlainText(s.body) : null;
 	return {
 		suggestion: s,
 		categories,
 		prefill: {
 			title: s.title,
-			categoryId: usable ? (s.categoryId ?? '') : '',
+			categoryIds: usable && s.categoryId ? [s.categoryId] : [],
 			description,
 			urgent: false,
 			selfService: false,

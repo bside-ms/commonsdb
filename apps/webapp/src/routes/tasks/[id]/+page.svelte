@@ -78,7 +78,9 @@
 	{#if task.summary.together}
 		<Badge tone="success">{m.task_together()}</Badge>
 	{/if}
-	<Badge outline>{task.category.name}</Badge>
+	{#each task.categories as c (c.id)}
+		<Badge outline>{c.name}</Badge>
+	{/each}
 </div>
 <h1 class="mt-2">{task.title}</h1>
 

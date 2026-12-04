@@ -43,6 +43,10 @@ export function formatDate(date: Date) {
 	}).format(date);
 }
 
+/** A task's categories as one line: "Reinigung, Aufbau". */
+export const categoryNames = (categories: { name: string }[]) =>
+	categories.map((c) => c.name).join(', ');
+
 /** 15 → "1,5" (for inputs) */
 export const hoursValue = (tenths: number) =>
 	(tenths / 10).toLocaleString(getLocale(), { maximumFractionDigits: 1 });

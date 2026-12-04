@@ -3,14 +3,14 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Badge, Button, Card, toast } from '#lib/ui';
-	import { adminTask, duplicate, manageableCategories, remove, restore } from '../tasks.remote';
+	import { adminTask, duplicate, assignableCategories, remove, restore } from '../tasks.remote';
 	import TaskForm from '../TaskForm.svelte';
 	import AssignedShift from './AssignedShift.svelte';
 
 	// page.params.id is typed from the folder name [id]. Both queries in one
 	// await, so they load in parallel.
 	const [task, categories] = $derived(
-		await Promise.all([adminTask(page.params.id!), manageableCategories()])
+		await Promise.all([adminTask(page.params.id!), assignableCategories()])
 	);
 
 	const dup = $derived(duplicate.for(task.id));

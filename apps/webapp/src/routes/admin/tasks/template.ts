@@ -21,7 +21,8 @@ export type ShiftFormData = {
 /** The template part of TaskFormData and SeriesFormData. */
 export type TemplateFormData = {
 	title: string;
-	categoryId: string;
+	/** Checkboxes: one value each; core takes one or several. */
+	categoryIds?: string[];
 	description?: string;
 	urgent?: boolean;
 	selfService?: boolean;
@@ -52,7 +53,7 @@ export const EMPTY_SHIFT: ShiftFormData = { id: '', startsTime: '', endsTime: ''
 export function templateInitial(
 	source?: {
 		title: string;
-		categoryId: string;
+		categoryIds: string[];
 		description: RichTextDoc | null;
 		urgent: boolean;
 		selfService: boolean;
@@ -68,7 +69,7 @@ export function templateInitial(
 ): TemplateInitial {
 	return {
 		title: source?.title ?? '',
-		categoryId: source?.categoryId ?? '',
+		categoryIds: source?.categoryIds ?? [],
 		description: source?.description ? JSON.stringify(source.description) : '',
 		urgent: source?.urgent ?? false,
 		selfService: source?.selfService ?? false,

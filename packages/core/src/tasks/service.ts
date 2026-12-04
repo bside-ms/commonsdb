@@ -38,7 +38,17 @@ import {
 import { assertSuperadmin, type Actor } from '../roles.ts';
 import { assertUsableImage } from './images.ts';
 import { parse } from '../validation.ts';
-import { assertManagesCategory, canManageCategory, manageableCategories } from './policy.ts';
+import { assertManagesAny, canManageAny, manageableCategories } from './policy.ts';
+import {
+	assertAssignable,
+	assertManagesTask,
+	categoriesOfTasks,
+	setTaskCategories,
+	taskCategoryIds,
+	taskInCategories,
+	taskInSuperCategory,
+	type CategoryRef
+} from './categories.ts';
 import { ReportInput, TaskFilter, TaskInput, type ShiftData, type TaskData } from './schema.ts';
 import {
 	byWindow,
@@ -90,7 +100,8 @@ export type TaskListItem = {
 	whenKind: WhenKind;
 	startsOn: string;
 	endsOn: string | null;
-	category: { id: string; name: string };
+	/** One or more, in the order the admin picked them. */
+	categories: CategoryRef[];
 	/** null: the app shows a placeholder. */
 	image: TaskImage | null;
 	/** Occurrence of a series (slice 5); occurrences share a look. */
@@ -183,7 +194,29 @@ export async function listCategories(db: Db): Promise<CategoryGroup[]> {
 	return [...groups.values()];
 }
 
-/** The categories this actor may put tasks into (admin task form). */
+/** A category on the task form: `mine` = the actor is responsible for it. */
+export type AssignableGroup = Omit<CategoryGroup, 'categories'> & {
+	categories: { id: string; name: string; mine: boolean }[];
+};
+
+/**
+ * Every category, for the task and series forms: besides their own, admins
+ * may add others' categories, as long as one of their own stays picked
+ * (categories.ts). Superadmins own all of them.
+ */
+export async function listAssignableCategories(db: Db, actor: Actor): Promise<AssignableGroup[]> {
+	const scope = await manageableCategories(db, actor);
+	if (scope !== 'all' && scope.length === 0) throw new DomainError('forbidden');
+	return (await listCategories(db)).map((g) => ({
+		...g,
+		categories: g.categories.map((c) => ({
+			...c,
+			mine: scope === 'all' || scope.includes(c.id)
+		}))
+	}));
+}
+
+/** The categories this actor manages (admin filters). */
 export async function listManageableCategories(db: Db, actor: Actor) {
 	const scope = await manageableCategories(db, actor);
 	const all = await listCategories(db);
@@ -287,8 +320,6 @@ const listColumns = {
 	whenKind: task.whenKind,
 	startsOn: task.startsOn,
 	endsOn: task.endsOn,
-	categoryId: category.id,
-	categoryName: category.name,
 	imageId: task.imageId,
 	imageAlt: task.imageAlt,
 	seriesId: task.seriesId,
@@ -303,15 +334,13 @@ type ListRow = {
 	whenKind: WhenKind;
 	startsOn: string;
 	endsOn: string | null;
-	categoryId: string;
-	categoryName: string;
 	imageId: string | null;
 	imageAlt: string | null;
 	seriesId: string | null;
 	actionId: string | null;
 };
 
-const baseItem = (r: ListRow) => ({
+const baseItem = (r: ListRow, categories: Map<string, CategoryRef[]>) => ({
 	id: r.id,
 	title: r.title,
 	urgent: r.urgent,
@@ -319,7 +348,7 @@ const baseItem = (r: ListRow) => ({
 	whenKind: r.whenKind,
 	startsOn: r.startsOn,
 	endsOn: r.endsOn,
-	category: { id: r.categoryId, name: r.categoryName },
+	categories: categories.get(r.id) ?? [],
 	image: r.imageId ? { id: r.imageId, alt: r.imageAlt } : null,
 	seriesId: r.seriesId,
 	actionId: r.actionId
@@ -365,24 +394,24 @@ export async function listTasksForMember(
 		)!
 	];
 	if (f.q) where.push(ilike(task.title, contains(f.q)));
-	if (f.categoryId) where.push(eq(task.categoryId, f.categoryId));
-	if (f.superCategoryId) where.push(eq(category.superCategoryId, f.superCategoryId));
+	if (f.categoryId) where.push(taskInCategories(db, [f.categoryId]));
+	if (f.superCategoryId) where.push(taskInSuperCategory(db, f.superCategoryId));
 	if (f.urgent) where.push(eq(task.urgent, true));
 	if (f.actionId) where.push(eq(task.actionId, f.actionId));
 
 	const rows = await db
 		.select(listColumns)
 		.from(task)
-		.innerJoin(category, eq(task.categoryId, category.id))
 		.where(and(...where))
 		.orderBy(desc(task.urgent), asc(task.startsOn), asc(task.title));
 
-	const shifts = await loadShifts(
-		db,
-		rows.map((r) => r.id)
-	);
+	const ids = rows.map((r) => r.id);
+	const [shifts, categories] = await Promise.all([loadShifts(db, ids), categoriesOfTasks(db, ids)]);
 	return rows
-		.map((r) => ({ ...baseItem(r), shifts: summarize(r, shifts.get(r.id) ?? [], actor, today) }))
+		.map((r) => ({
+			...baseItem(r, categories),
+			shifts: summarize(r, shifts.get(r.id) ?? [], actor, today)
+		}))
 		.filter((t) => (!f.now || t.shifts.doableNow) && (!f.together || t.shifts.together));
 }
 
@@ -406,7 +435,6 @@ export async function getTaskForMember(
 			physicalDemands: task.physicalDemands
 		})
 		.from(task)
-		.innerJoin(category, eq(task.categoryId, category.id))
 		.where(and(eq(task.id, taskId), isNull(task.deletedAt)))
 		.limit(1);
 	if (!r) throw new DomainError('task_not_found');
@@ -418,7 +446,7 @@ export async function getTaskForMember(
 	if (!visible) throw new DomainError('task_not_found');
 
 	return {
-		...baseItem(r),
+		...baseItem(r, await categoriesOfTasks(db, [taskId])),
 		description: r.description,
 		selfService: r.selfService,
 		contact: r.contact,
@@ -487,18 +515,19 @@ export async function takeShift(db: Db, actor: Actor, shiftId: string) {
 	}
 }
 
-/** Give a taken shift back. The assignee, or an admin of its category. */
+/** Give a taken shift back. The assignee, or an admin of one of its categories. */
 export async function releaseShift(db: Db, actor: Actor, shiftId: string) {
-	const s = await db
-		.select({ status: shift.status, assigneeId: shift.assigneeId, categoryId: task.categoryId })
-		.from(shift)
-		.innerJoin(task, eq(shift.taskId, task.id))
-		.where(eq(shift.id, shiftId))
-		.then((rows) => rows[0]);
+	const s = await db.query.shift.findFirst({
+		where: eq(shift.id, shiftId),
+		columns: { status: true, assigneeId: true, taskId: true }
+	});
 
 	if (!s) throw new DomainError('shift_not_found');
 	if (s.status !== 'taken') throw new DomainError('shift_not_taken');
-	if (s.assigneeId !== actor.id && !(await canManageCategory(db, actor, s.categoryId))) {
+	if (
+		s.assigneeId !== actor.id &&
+		!(await canManageAny(db, actor, await taskCategoryIds(db, s.taskId)))
+	) {
 		throw new DomainError('forbidden');
 	}
 
@@ -539,7 +568,7 @@ const toAdminShift = (s: ShiftRow): AdminShift => ({
 	guest: s.guest
 });
 
-/** Tasks in the categories the admin manages; deleted ones on request. */
+/** Tasks in (at least one of) the categories the admin manages; deleted ones on request. */
 export async function listTasksForAdmin(
 	db: Db,
 	actor: Actor,
@@ -550,24 +579,21 @@ export async function listTasksForAdmin(
 
 	const f = parse(TaskFilter, { q: filter.q, categoryId: filter.categoryId });
 	const where: SQL[] = [filter.deleted ? isNotNull(task.deletedAt) : isNull(task.deletedAt)];
-	if (scope !== 'all') where.push(inArray(task.categoryId, scope));
+	if (scope !== 'all') where.push(taskInCategories(db, scope));
 	if (f.q) where.push(ilike(task.title, contains(f.q)));
-	if (f.categoryId) where.push(eq(task.categoryId, f.categoryId));
+	if (f.categoryId) where.push(taskInCategories(db, [f.categoryId]));
 
 	const rows = await db
 		.select({ ...listColumns, deletedAt: task.deletedAt })
 		.from(task)
-		.innerJoin(category, eq(task.categoryId, category.id))
 		.where(and(...where))
 		.orderBy(desc(task.urgent), asc(task.startsOn), asc(task.title));
 
-	const shifts = await loadShifts(
-		db,
-		rows.map((r) => r.id)
-	);
+	const ids = rows.map((r) => r.id);
+	const [shifts, categories] = await Promise.all([loadShifts(db, ids), categoriesOfTasks(db, ids)]);
 
 	return rows.map((r) => ({
-		...baseItem(r),
+		...baseItem(r, categories),
 		deleted: r.deletedAt !== null,
 		shifts: (shifts.get(r.id) ?? []).map(toAdminShift)
 	}));
@@ -580,13 +606,14 @@ export async function getTaskForAdmin(db: Db, actor: Actor, taskId: string): Pro
 		with: { series: { columns: { id: true, title: true } } }
 	});
 	if (!t) throw new DomainError('task_not_found');
-	await assertManagesCategory(db, actor, t.categoryId);
+	const categoryIds = await taskCategoryIds(db, taskId);
+	await assertManagesAny(db, actor, categoryIds);
 	const shifts = (await loadShifts(db, [taskId])).get(taskId) ?? [];
 
 	return {
 		id: t.id,
 		title: t.title,
-		categoryId: t.categoryId,
+		categoryIds,
 		description: t.description,
 		urgent: t.urgent,
 		selfService: t.selfService,
@@ -609,6 +636,7 @@ export async function getTaskForAdmin(db: Db, actor: Actor, taskId: string): Pro
 const taskColumns = ({
 	shifts: _,
 	links: __,
+	categoryIds: ___,
 	...rest
 }: TaskFields & { shifts?: unknown; links?: unknown }) => rest;
 
@@ -634,6 +662,7 @@ async function insertTaskWithShifts(
 		.insert(task)
 		.values({ ...taskColumns(fields), createdBy: actor.id })
 		.returning({ id: task.id });
+	await setTaskCategories(tx, t.id, fields.categoryIds);
 	await tx.insert(shift).values(shifts.map((s, i) => ({ taskId: t.id, ...shiftValues(s, i) })));
 	await setLinks(tx, { type: 'task', id: t.id }, links);
 	return t.id;
@@ -654,7 +683,7 @@ export async function createTask(
 	{ keepImageId = null, within }: CreateTaskOptions = {}
 ): Promise<string> {
 	const data = parse(TaskInput, input);
-	await assertManagesCategory(db, actor, data.categoryId);
+	await assertAssignable(db, actor, data.categoryIds);
 	await assertUsableImage(db, actor, data.imageId, keepImageId);
 	// ids only mean something when editing
 	return db.transaction(async (tx) => {
@@ -665,8 +694,8 @@ export async function createTask(
 }
 
 /**
- * Edit a task and its shifts. Moving it to another category needs both
- * categories. Editing an occurrence of a series marks it as edited.
+ * Edit a task and its shifts. The actor must manage one of its current
+ * categories and one of the new ones (categories.ts). Editing an occurrence of a series marks it as edited.
  * Shifts are matched by id:
  *
  * - new rows (no id) are added as open shifts
@@ -682,13 +711,11 @@ export async function updateTask(db: Db, actor: Actor, taskId: string, input: un
 	const data = parse(TaskInput, input);
 	const current = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
-		columns: { categoryId: true, imageId: true }
+		columns: { imageId: true }
 	});
 	if (!current) throw new DomainError('task_not_found');
-	await assertManagesCategory(db, actor, current.categoryId);
-	if (data.categoryId !== current.categoryId) {
-		await assertManagesCategory(db, actor, data.categoryId);
-	}
+	await assertManagesTask(db, actor, taskId);
+	await assertAssignable(db, actor, data.categoryIds);
 	await assertUsableImage(db, actor, data.imageId, current.imageId);
 
 	await db.transaction(async (tx) => {
@@ -733,6 +760,7 @@ export async function updateTask(db: Db, actor: Actor, taskId: string, input: un
 			// an occurrence edited on its own: series changes leave it alone from now on
 			.set({ ...taskColumns(data), seriesEdited: sql`${task.seriesId} is not null` })
 			.where(eq(task.id, taskId));
+		await setTaskCategories(tx, taskId, data.categoryIds);
 		if (removed.length > 0) {
 			await tx.delete(shift).where(
 				inArray(
@@ -779,10 +807,10 @@ export async function duplicateTask(db: Db, actor: Actor, taskId: string): Promi
 async function setDeleted(db: Db, actor: Actor, taskId: string, deletedAt: Date | null) {
 	const t = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
-		columns: { categoryId: true }
+		columns: { id: true }
 	});
 	if (!t) throw new DomainError('task_not_found');
-	await assertManagesCategory(db, actor, t.categoryId);
+	await assertManagesTask(db, actor, taskId);
 	await db.update(task).set({ deletedAt }).where(eq(task.id, taskId));
 }
 
@@ -809,18 +837,15 @@ export async function listTasksForAction(
 	const rows = await db
 		.select(listColumns)
 		.from(task)
-		.innerJoin(category, eq(task.categoryId, category.id))
 		.where(and(eq(task.actionId, actionId), isNull(task.deletedAt)))
 		.orderBy(desc(task.urgent), asc(task.title));
 
-	const shifts = await loadShifts(
-		db,
-		rows.map((r) => r.id)
-	);
+	const ids = rows.map((r) => r.id);
+	const [shifts, categories] = await Promise.all([loadShifts(db, ids), categoriesOfTasks(db, ids)]);
 	return rows.map((r) => {
 		const list = shifts.get(r.id) ?? [];
 		return {
-			...baseItem(r),
+			...baseItem(r, categories),
 			shifts: summarize(r, list, actor, today),
 			people: list
 				.filter((s) => s.status !== 'open')

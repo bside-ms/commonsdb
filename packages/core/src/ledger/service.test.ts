@@ -22,7 +22,7 @@ beforeEach(async () => {
 	const { cat } = await insertCategories(db, { 'Haus & Hof': ['Garten'] });
 	const taskId = await createTask(db, sa, {
 		title: 'Hecke schneiden',
-		categoryId: cat.Garten,
+		categoryIds: [cat.Garten],
 		whenKind: 'date',
 		startsOn: '2026-11-20',
 		shifts: [{ hours: '1,5' }]

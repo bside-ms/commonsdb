@@ -66,7 +66,7 @@ const actionInput = (over: Record<string, unknown> = {}) => ({
 
 const taskInput = (over: Record<string, unknown> = {}) => ({
 	title: 'Hecke schneiden',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: day(7),
 	shifts: [{ hours: '2' }],
@@ -179,7 +179,7 @@ describe('markTaskForAction', () => {
 	test('needs the task category; unmarking too', async () => {
 		const actionId = await createAction(db, admin, actionInput());
 		const garden = await createTask(db, admin, taskInput());
-		const cooking = await createTask(db, superadmin, taskInput({ categoryId: cat.Kochen }));
+		const cooking = await createTask(db, superadmin, taskInput({ categoryIds: [cat.Kochen] }));
 
 		await markTaskForAction(db, admin, garden, actionId);
 		await assert.rejects(markTaskForAction(db, admin, cooking, actionId), { code: 'forbidden' });

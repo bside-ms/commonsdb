@@ -9,7 +9,7 @@
 	value, and aria-invalid. Issues come back per field as codes from core.
 -->
 <script lang="ts">
-	import type { AdminTask, CategoryGroup } from '@commonsdb/core';
+	import type { AdminTask, AssignableGroup } from '@commonsdb/core';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage, fieldError as err } from '#lib/i18n/errors.ts';
 	import { Button, FormField, Input } from '#lib/ui';
@@ -20,7 +20,7 @@
 	type Props = {
 		/** The task to edit; omit to create a new one. */
 		task?: AdminTask & { descriptionHtml: string };
-		categories: CategoryGroup[];
+		categories: AssignableGroup[];
 		cancelHref: string;
 		/** Converting a suggestion: start from its fields, post its id (see saveTask). */
 		fromSuggestion?: {

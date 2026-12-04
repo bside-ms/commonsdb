@@ -159,6 +159,13 @@ on the start page). Tested in core (integration, PGlite) and end to end
   (hooks, nav); `capabilities (user_id, category_id)` scopes which tasks
   an admin manages. Superadmins need no capabilities. Category is the
   only scope key for now.
+- **Tasks in several categories** (decided 2026-11-30, replaces the
+  implicit 1:1 from slice 2): tasks and series have one to three
+  categories (`task_category`, `task_series_category`, ordered). Every
+  admin of any of them manages the task: sees it, edits it, confirms its
+  shifts. Saving needs at least one category the actor manages; the
+  others may be anyone's. Occurrences copy their series' categories.
+  Suggestions keep a single optional category (the member's guess).
 - Shift hours are stored as integer tenths (`hours_tenths`, 15 = 1.5 h).
   Repros are hours 1:1, so this settles repro storage for slice 3.
 - Shift status codes: `open | taken | reported | confirmed`; German
@@ -730,10 +737,12 @@ when the design side stabilises.
   show initials; their read models need `visiblePhotoId`.
 - **Avatar variant.** Avatars load the 480px thumb; a 160px square
   variant would be lighter.
-- **Category management.** Categories only came from the seed; there was
-  no UI to create them, so a fresh install has no way to create tasks.
-  Superadmin CRUD at `/admin/categories`; categories in use can be
-  renamed, not deleted (archiving later if needed).
+- **Category management.** Built: superadmin page at `/admin/categories`
+  (create, rename, move between super categories, delete). Categories in
+  use by a task or series can be renamed or moved, not deleted (archiving
+  later if needed); only empty super categories can be deleted. Open:
+  ordering by drag, and creating a category right from the task form
+  (prototype) — superadmins only, if wanted.
 - Start page: pending repros. Prototype shows "N Repros warten noch auf Bestätigung" under the saldo. Needs a core
   query (sum of reported, unconfirmed shifts) — cheap, next to getOwnBalance.
 - Start page: thank-you card. Shown once after a confirmation with a thanks note, dismissible. Needs a per-member "seen"

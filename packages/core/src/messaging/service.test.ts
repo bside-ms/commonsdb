@@ -60,7 +60,7 @@ beforeEach(async () => {
 async function taskWithShifts(n = 2, categoryId = cat.Garten) {
 	const id = await createTask(db, sa, {
 		title: 'Hecke schneiden',
-		categoryId,
+		categoryIds: [categoryId],
 		whenKind: 'date',
 		startsOn: '2026-11-20',
 		shifts: Array.from({ length: n }, () => ({ hours: '1' }))

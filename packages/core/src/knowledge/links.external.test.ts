@@ -61,7 +61,7 @@ afterEach(() => clearKnowledgeProviders());
 
 const task = (links: unknown) => ({
 	title: 'Flohmarkt aufbauen',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: '2026-12-05',
 	shifts: [{ hours: '2' }],

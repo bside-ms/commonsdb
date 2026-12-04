@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { AdminSeries, CategoryGroup, SeriesRule } from '@commonsdb/core';
+	import type { AdminSeries, AssignableGroup, SeriesRule } from '@commonsdb/core';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage, fieldError as err } from '#lib/i18n/errors.ts';
 	import { formatWhen, todayIso, weekdayName } from '#lib/format.ts';
@@ -21,7 +21,7 @@
 	type Props = {
 		/** The series to edit; omit to create a new one. */
 		series?: AdminSeries & { descriptionHtml: string };
-		categories: CategoryGroup[];
+		categories: AssignableGroup[];
 		cancelHref: string;
 	};
 

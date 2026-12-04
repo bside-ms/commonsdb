@@ -4,6 +4,7 @@ import { WHEN_KINDS } from '@commonsdb/db/schema';
 import { checkbox, optionalText } from '../validation.ts';
 import { endsNextDay } from './shifts.ts';
 import { LinksInput } from '../knowledge/index.ts';
+import { MAX_CATEGORIES } from './categories.ts';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -100,7 +101,17 @@ export const templateFields = {
 		v.nonEmpty('task_title_required'),
 		v.maxLength(120, 'task_title_too_long')
 	),
-	categoryId: v.pipe(v.string('task_category_required'), v.uuid('task_category_required')),
+	/**
+	 * One to MAX_CATEGORIES, in the order picked; duplicates dropped.
+	 * Forms post them as checkboxes (one value, or several).
+	 */
+	categoryIds: v.pipe(
+		v.optional(v.union([v.string(), v.array(v.string())]), []),
+		v.transform((x) => [...new Set((Array.isArray(x) ? x : [x]).filter(Boolean))]),
+		v.minLength(1, 'task_category_required'),
+		v.maxLength(MAX_CATEGORIES, 'task_categories_too_many'),
+		v.array(v.pipe(v.string(), v.uuid('category_not_found')))
+	),
 	description: Description,
 	urgent: checkbox(),
 	selfService: checkbox(),

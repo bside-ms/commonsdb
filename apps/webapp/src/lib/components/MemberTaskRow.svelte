@@ -6,7 +6,13 @@
 	import type { TaskListItem } from '@commonsdb/core';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatHours, formatHoursRange, formatWhen, hoursValue } from '#lib/format.ts';
+	import {
+		categoryNames,
+		formatHours,
+		formatHoursRange,
+		formatWhen,
+		hoursValue
+	} from '#lib/format.ts';
 	import { mediaUrl } from '#lib/media.ts';
 	import { Badge, Thumb } from '#lib/ui';
 
@@ -36,7 +42,9 @@
 	const hours = $derived(
 		shifts.mine ? formatHours(shifts.mine.hoursTenths) : formatHoursRange(shifts.hoursTenths)
 	);
-	const meta = $derived([task.category.name, hours, task.place].filter(Boolean).join(' · '));
+	const meta = $derived(
+		[categoryNames(task.categories), hours, task.place].filter(Boolean).join(' · ')
+	);
 </script>
 
 <a

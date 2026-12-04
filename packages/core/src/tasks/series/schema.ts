@@ -141,7 +141,7 @@ export const SeriesInput = v.pipe(
 		if (!timing) return NEVER;
 		return {
 			title: input.title,
-			categoryId: input.categoryId,
+			categoryIds: input.categoryIds,
 			description: input.description,
 			urgent: input.urgent,
 			selfService: input.selfService,

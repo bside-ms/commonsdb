@@ -12,11 +12,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { RemoteFormFields } from '$app/server';
-	import type { AdminShift, CategoryGroup } from '@commonsdb/core';
+	import type { AdminShift, AssignableGroup } from '@commonsdb/core';
 	import { isAllowedHref, profiles } from '@commonsdb/richtext';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage, fieldError as err } from '#lib/i18n/errors.ts';
-	import { Button, Checkbox, Editor, FormField, Input, Select, Textarea } from '#lib/ui';
+	import { Button, Checkbox, Editor, FormField, Input, Textarea } from '#lib/ui';
+	import CategoryPicker from './CategoryPicker.svelte';
 	import ImageField from './ImageField.svelte';
 	import ShiftStatusBadge from './ShiftStatusBadge.svelte';
 	import TaskLinks from './TaskLinks.svelte';
@@ -30,7 +31,7 @@
 	type Props = {
 		fields: RemoteFormFields<TemplateFormData>;
 		initial: TemplateInitial;
-		categories: CategoryGroup[];
+		categories: AssignableGroup[];
 		/** Pre-rendered description, so the editor shows it before JS. */
 		descriptionHtml?: string;
 		/** Stored shifts of a task: rows someone holds are locked. None for a series. */
@@ -61,13 +62,6 @@
 			return null;
 		}
 	});
-
-	const categoryGroups = $derived(
-		categories.map((g) => ({
-			label: g.name,
-			options: g.categories.map((c) => ({ value: c.id, label: c.name }))
-		}))
-	);
 
 	// ---- shifts -----------------------------------------------------------------
 
@@ -110,14 +104,7 @@
 		<Input {...f.title.as('text', initial.title)} required maxlength={120} />
 	</FormField>
 
-	<FormField label={m.task_category()} error={err(f.categoryId)}>
-		<Select
-			{...f.categoryId.as('select', initial.categoryId)}
-			groups={categoryGroups}
-			placeholder={m.task_category_placeholder()}
-			required
-		/>
-	</FormField>
+	<CategoryPicker field={f.categoryIds} groups={categories} initial={initial.categoryIds} />
 
 	<FormField
 		label={m.task_description()}

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@commonsdb/db';
 import { capability } from '@commonsdb/db/schema';
 import { DomainError } from '../errors.ts';
@@ -17,17 +17,21 @@ export async function manageableCategories(db: Db, actor: Actor): Promise<Catego
 	return rows.map((r) => r.id);
 }
 
-export async function canManageCategory(db: Db, actor: Actor, categoryId: string) {
+/**
+ * Does the actor manage at least one of these categories? A task in
+ * several categories belongs to the admins of each of them.
+ */
+export async function canManageAny(db: Db, actor: Actor, categoryIds: string[]) {
 	if (isSuperadmin(actor)) return true;
-	if (!isAdmin(actor)) return false;
+	if (!isAdmin(actor) || categoryIds.length === 0) return false;
 	const row = await db.query.capability.findFirst({
-		where: and(eq(capability.userId, actor.id), eq(capability.categoryId, categoryId)),
+		where: and(eq(capability.userId, actor.id), inArray(capability.categoryId, categoryIds)),
 		columns: { userId: true }
 	});
 	return row !== undefined;
 }
 
-/** Throws 'forbidden' unless the actor manages that category. */
-export async function assertManagesCategory(db: Db, actor: Actor, categoryId: string) {
-	if (!(await canManageCategory(db, actor, categoryId))) throw new DomainError('forbidden');
+/** Throws 'forbidden' unless the actor manages one of these categories. */
+export async function assertManagesAny(db: Db, actor: Actor, categoryIds: string[]) {
+	if (!(await canManageAny(db, actor, categoryIds))) throw new DomainError('forbidden');
 }

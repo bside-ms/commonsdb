@@ -10,7 +10,7 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage } from '#lib/i18n/errors.ts';
-	import { formatWhen } from '#lib/format.ts';
+	import { categoryNames, formatWhen } from '#lib/format.ts';
 	import { Badge, Button, Input } from '#lib/ui';
 	import { adminAction, leadChoices, markableTasks, removeAction } from '../actions.remote';
 	import ActionForm from '../ActionForm.svelte';
@@ -26,7 +26,7 @@
 	const del = $derived(removeAction.for(id));
 	const delIssues = $derived(del.fields.id.issues() ?? []);
 
-	type Row = Pick<TaskListItem, 'id' | 'title' | 'whenKind' | 'startsOn' | 'endsOn' | 'category'>;
+	type Row = Pick<TaskListItem, 'id' | 'title' | 'whenKind' | 'startsOn' | 'endsOn' | 'categories'>;
 </script>
 
 {#snippet row(task: Row, actionId: string | null, label: string, other = false)}
@@ -35,7 +35,7 @@
 			<a href={resolve('/admin/tasks/[id]', { id: task.id })} class="font-semibold">{task.title}</a>
 			{#if other}<Badge outline class="ml-1.5">{m.admin_actions_in_other()}</Badge>{/if}
 			<span class="block text-small text-muted">
-				{formatWhen(task)} · {task.category.name}
+				{formatWhen(task)} · {categoryNames(task.categories)}
 			</span>
 		</span>
 		<MarkTaskButton taskId={task.id} {actionId} {label} />

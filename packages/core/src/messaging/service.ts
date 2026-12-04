@@ -31,6 +31,7 @@ import type { RichTextDoc } from '@commonsdb/richtext';
 import { DomainError, ValidationError } from '../errors.ts';
 import { isAdmin, type Actor } from '../roles.ts';
 import { manageableCategories } from '../tasks/policy.ts';
+import { taskInCategories } from '../tasks/categories.ts';
 import { parse } from '../validation.ts';
 import { visiblePhotoId } from '../profile/photo.ts';
 import {
@@ -609,7 +610,7 @@ export async function listAdminInbox(
 	if (opts.tab === 'unclaimed') where.push(isNull(thread.claimedBy));
 	if (opts.tab === 'mine') where.push(eq(thread.claimedBy, actor.id));
 	if (opts.categories !== 'all' && opts.categories.length) {
-		where.push(or(isNull(thread.taskId), inArray(task.categoryId, opts.categories))!);
+		where.push(or(isNull(thread.taskId), taskInCategories(db, opts.categories))!);
 	}
 	const term = opts.q?.trim();
 	if (term) {

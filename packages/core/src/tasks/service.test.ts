@@ -49,7 +49,7 @@ beforeEach(async () => {
 /** Valid form input; override what a test is about. */
 const input = (over: Record<string, unknown> = {}) => ({
 	title: 'Hecke schneiden',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: '2026-11-20',
 	shifts: [{ hours: '1,5' }],
@@ -103,7 +103,7 @@ describe('createTask', () => {
 	});
 
 	test('missing fields are reported as codes', async () => {
-		const result = await codeOf(() => createTask(db, admin, { categoryId: cat.Garten }));
+		const result = await codeOf(() => createTask(db, admin, { categoryIds: [cat.Garten] }));
 		assert.deepEqual(result, {
 			code: 'validation_failed',
 			fields: {
@@ -146,14 +146,17 @@ describe('createTask', () => {
 	});
 
 	test('only in categories the admin manages', async () => {
-		assert.deepEqual(await codeOf(() => createTask(db, admin, input({ categoryId: cat.Kochen }))), {
-			code: 'forbidden'
-		});
+		assert.deepEqual(
+			await codeOf(() => createTask(db, admin, input({ categoryIds: [cat.Kochen] }))),
+			{
+				code: 'forbidden'
+			}
+		);
 		assert.deepEqual(await codeOf(() => createTask(db, otherAdmin, input())), {
 			code: 'forbidden'
 		});
 		assert.deepEqual(await codeOf(() => createTask(db, kim, input())), { code: 'forbidden' });
-		await createTask(db, superadmin, input({ categoryId: cat.Kochen })); // superadmin: anywhere
+		await createTask(db, superadmin, input({ categoryIds: [cat.Kochen] })); // superadmin: anywhere
 	});
 });
 
@@ -178,10 +181,10 @@ describe('updateTask', () => {
 	test('moving to another category needs both categories', async () => {
 		const id = await createTask(db, admin, input());
 		assert.deepEqual(
-			await codeOf(() => updateTask(db, admin, id, input({ categoryId: cat.Kochen }))),
+			await codeOf(() => updateTask(db, admin, id, input({ categoryIds: [cat.Kochen] }))),
 			{ code: 'forbidden' }
 		);
-		await updateTask(db, admin, id, input({ categoryId: cat.Reinigung }));
+		await updateTask(db, admin, id, input({ categoryIds: [cat.Reinigung] }));
 	});
 });
 
@@ -286,7 +289,7 @@ describe('listTasksForMember', () => {
 		await createTask(db, admin, input({ title: 'Später', startsOn: '2026-12-01' }));
 		await createTask(db, admin, input({ title: 'Früher', startsOn: '2026-11-10' }));
 		await createTask(db, admin, input({ title: 'Eilig', startsOn: '2026-12-24', urgent: true }));
-		await createTask(db, superadmin, input({ title: 'Suppe', categoryId: cat.Kochen }));
+		await createTask(db, superadmin, input({ title: 'Suppe', categoryIds: [cat.Kochen] }));
 
 		const titles = async (f = {}) => (await listTasksForMember(db, kim, f)).map((x) => x.title);
 		assert.deepEqual(await titles(), ['Eilig', 'Früher', 'Suppe', 'Später']);
@@ -317,7 +320,7 @@ describe('listTasksForMember', () => {
 describe('listTasksForAdmin', () => {
 	test('scoped to the admin’s categories; the assignee is named', async () => {
 		const garden = await createTask(db, admin, input());
-		await createTask(db, superadmin, input({ title: 'Suppe', categoryId: cat.Kochen }));
+		await createTask(db, superadmin, input({ title: 'Suppe', categoryIds: [cat.Kochen] }));
 		await takeShift(db, kim, (await shiftOf(garden)).id);
 
 		const list = await listTasksForAdmin(db, admin);

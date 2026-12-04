@@ -1,11 +1,17 @@
-import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNull, type SQL } from 'drizzle-orm';
 import type { Db } from '@commonsdb/db';
-import { category, profile, shift, task, type WhenKind } from '@commonsdb/db/schema';
+import { profile, shift, task, type WhenKind } from '@commonsdb/db/schema';
 import { DomainError } from '../errors.ts';
 import { creditShift } from '../ledger/internal.ts';
 import { isSuperadmin, type Actor } from '../roles.ts';
 import { parse } from '../validation.ts';
-import { canManageCategory, manageableCategories } from './policy.ts';
+import { canManageAny, manageableCategories } from './policy.ts';
+import {
+	categoriesOfTasks,
+	taskCategoryIds,
+	taskInCategories,
+	type CategoryRef
+} from './categories.ts';
 import { ConfirmInput, SendBackInput } from './schema.ts';
 import { afterOccurrenceConfirmed } from './series/index.ts';
 import { postTaskLogMessage } from '../messaging/internal.ts';
@@ -22,7 +28,7 @@ export type ConfirmationItem = {
 		endsOn: string | null;
 		deleted: boolean;
 	};
-	category: { id: string; name: string };
+	categories: CategoryRef[];
 	hoursTenths: number;
 	assigneeName: string | null;
 	reportedAt: Date;
@@ -47,16 +53,17 @@ async function selectReported(db: Db, actor: Actor, where: SQL[]): Promise<Confi
 			startsOn: task.startsOn,
 			endsOn: task.endsOn,
 			deletedAt: task.deletedAt,
-			categoryId: category.id,
-			categoryName: category.name,
 			assigneeName: profile.displayName
 		})
 		.from(shift)
 		.innerJoin(task, eq(shift.taskId, task.id))
-		.innerJoin(category, eq(task.categoryId, category.id))
 		.leftJoin(profile, eq(profile.userId, shift.assigneeId))
 		.where(and(eq(shift.status, 'reported'), ...where))
 		.orderBy(asc(shift.reportedAt));
+	const categories = await categoriesOfTasks(
+		db,
+		rows.map((r) => r.taskId)
+	);
 	return rows.map((r) => {
 		const own = r.assigneeId === actor.id;
 		return {
@@ -69,7 +76,7 @@ async function selectReported(db: Db, actor: Actor, where: SQL[]): Promise<Confi
 				endsOn: r.endsOn,
 				deleted: r.deletedAt !== null
 			},
-			category: { id: r.categoryId, name: r.categoryName },
+			categories: categories.get(r.taskId) ?? [],
 			hoursTenths: r.hoursTenths,
 			assigneeName: r.assigneeName,
 			// reported shifts always have it; the fallback only satisfies the type
@@ -84,7 +91,7 @@ async function selectReported(db: Db, actor: Actor, where: SQL[]): Promise<Confi
 export async function listConfirmations(db: Db, actor: Actor): Promise<ConfirmationItem[]> {
 	const scope = await manageableCategories(db, actor);
 	if (scope !== 'all' && scope.length === 0) return [];
-	return selectReported(db, actor, scope === 'all' ? [] : [inArray(task.categoryId, scope)]);
+	return selectReported(db, actor, scope === 'all' ? [] : [taskInCategories(db, scope)]);
 }
 
 /**
@@ -102,7 +109,7 @@ export async function listConfirmationsForAction(
 	const scope = lead ? 'all' : await manageableCategories(db, actor);
 	if (scope !== 'all' && scope.length === 0) return [];
 	const where: SQL[] = [eq(task.actionId, actionId), isNull(task.deletedAt)];
-	if (scope !== 'all') where.push(inArray(task.categoryId, scope));
+	if (scope !== 'all') where.push(taskInCategories(db, scope));
 	return selectReported(db, actor, where);
 }
 
@@ -112,7 +119,6 @@ async function loadReported(db: Db, actor: Actor, shiftId: string, today: string
 		.select({
 			status: shift.status,
 			assigneeId: shift.assigneeId,
-			categoryId: task.categoryId,
 			actionId: task.actionId,
 			taskId: task.id,
 			taskTitle: task.title
@@ -122,7 +128,7 @@ async function loadReported(db: Db, actor: Actor, shiftId: string, today: string
 		.where(eq(shift.id, shiftId));
 	if (!s) throw new DomainError('shift_not_found');
 	const allowed =
-		(await canManageCategory(db, actor, s.categoryId)) ||
+		(await canManageAny(db, actor, await taskCategoryIds(db, s.taskId))) ||
 		(s.actionId !== null && (await isLeadInWindow(db, actor, s.actionId, today)));
 	if (!allowed) throw new DomainError('forbidden');
 	if (s.status !== 'reported') throw new DomainError('shift_not_reported');

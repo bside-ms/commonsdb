@@ -10,6 +10,7 @@ import {
 	Newspaper,
 	Repeat,
 	SquareCheck,
+	Tags,
 	Ticket,
 	Users
 } from '@lucide/svelte';
@@ -87,6 +88,7 @@ export const adminNav = (
 	...(user.isSuperadmin
 		? [
 				{ href: resolve('/admin/members'), label: m.admin_nav_members(), icon: Users },
+				{ href: resolve('/admin/categories'), label: m.admin_nav_categories(), icon: Tags },
 				{ href: resolve('/admin/capabilities'), label: m.admin_nav_capabilities(), icon: KeyRound }
 			]
 		: [])

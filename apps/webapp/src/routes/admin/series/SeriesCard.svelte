@@ -7,6 +7,7 @@
 	import type { AdminSeriesListItem } from '@commonsdb/core';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { categoryNames } from '#lib/format.ts';
 	import { Badge, Button, Card, toast } from '#lib/ui';
 	import Occurrences from './Occurrences.svelte';
 	import { ruleText } from './rule-text.ts';
@@ -25,7 +26,7 @@
 				<a href={resolve('/admin/series/[id]', { id: series.id })}>{series.title}</a>
 			</h2>
 			<p class="mt-0.5 text-small text-muted">
-				{ruleText(series.rule)} · {series.category.name}
+				{ruleText(series.rule)} · {categoryNames(series.categories)}
 			</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">

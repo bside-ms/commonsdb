@@ -34,7 +34,7 @@ beforeEach(async () => {
 
 const taskInput = (over: Record<string, unknown> = {}) => ({
 	title: 'Regenrinne reinigen',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: '2026-12-01',
 	shifts: [{ hours: '2' }],
@@ -77,22 +77,28 @@ test('convert creates the task and links it; out of scope is not found', async (
 		code: 'suggestion_not_found'
 	});
 
-	const taskId = await convertSuggestion(db, kitchen, id, taskInput({ categoryId: cat.Kochen }));
+	const taskId = await convertSuggestion(db, kitchen, id, taskInput({ categoryIds: [cat.Kochen] }));
 	const [own] = await listOwnSuggestions(db, kim);
 	assert.equal(own.status, 'converted');
 	assert.equal(own.taskId, taskId);
 	assert.ok(own.handledAt);
 
-	await assert.rejects(convertSuggestion(db, kitchen, id, taskInput({ categoryId: cat.Kochen })), {
-		code: 'suggestion_already_handled'
-	});
+	await assert.rejects(
+		convertSuggestion(db, kitchen, id, taskInput({ categoryIds: [cat.Kochen] })),
+		{
+			code: 'suggestion_already_handled'
+		}
+	);
 });
 
 test('a task the admin may not create leaves the suggestion open', async () => {
 	const id = await createSuggestion(db, kim, { title: 'Irgendwas' });
-	await assert.rejects(convertSuggestion(db, garden, id, taskInput({ categoryId: cat.Kochen })), {
-		code: 'forbidden'
-	});
+	await assert.rejects(
+		convertSuggestion(db, garden, id, taskInput({ categoryIds: [cat.Kochen] })),
+		{
+			code: 'forbidden'
+		}
+	);
 	assert.equal((await listOwnSuggestions(db, kim))[0].status, 'open');
 	assert.equal((await db.select().from(task)).length, 0);
 });

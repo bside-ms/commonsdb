@@ -18,6 +18,7 @@ import { shift, task, taskSeries, type TaskSeries } from '@commonsdb/db/schema';
 import { localToday } from '../shifts.ts';
 import { nextPeriods, type Period } from './rule.ts';
 import { copyLinks, deleteLinks } from '../../knowledge/index.ts';
+import { copySeriesCategories } from '../categories.ts';
 
 /** A db or a transaction. */
 export type Executor = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
@@ -104,7 +105,6 @@ export async function insertOccurrence(
 	const [t] = await db
 		.insert(task)
 		.values({
-			categoryId: s.categoryId,
 			title: s.title,
 			description: s.description,
 			urgent: s.urgent,
@@ -137,6 +137,7 @@ export async function insertOccurrence(
 			hoursTenths: tpl.hoursTenths
 		}))
 	);
+	await copySeriesCategories(db, s.id, t.id);
 	await copyLinks(db, { type: 'series', id: s.id }, { type: 'task', id: t.id });
 	return t.id;
 }

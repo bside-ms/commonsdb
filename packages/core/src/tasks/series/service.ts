@@ -10,7 +10,6 @@ import * as v from 'valibot';
 import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '@commonsdb/db';
 import {
-	category,
 	profile,
 	shift,
 	task,
@@ -22,7 +21,15 @@ import {
 import { DomainError, ValidationError } from '../../errors.ts';
 import type { Actor } from '../../roles.ts';
 import { parse } from '../../validation.ts';
-import { assertManagesCategory, manageableCategories } from '../policy.ts';
+import { assertManagesAny, manageableCategories } from '../policy.ts';
+import {
+	assertAssignable,
+	categoriesOfSeries,
+	seriesCategoryIds,
+	seriesInCategories,
+	setSeriesCategories,
+	type CategoryRef
+} from '../categories.ts';
 import { assertUsableImage } from '../images.ts';
 import { byWindow, hhmm, localToday } from '../shifts.ts';
 import type { TaskData } from '../schema.ts';
@@ -67,7 +74,7 @@ export type SeriesState = 'running' | 'paused' | 'ended';
 export type AdminSeriesListItem = {
 	id: string;
 	title: string;
-	category: { id: string; name: string };
+	categories: CategoryRef[];
 	rule: SeriesRule;
 	anchor: string;
 	until: string | null;
@@ -79,7 +86,7 @@ export type AdminSeriesListItem = {
 export type AdminSeries = Pick<
 	TaskData,
 	| 'title'
-	| 'categoryId'
+	| 'categoryIds'
 	| 'description'
 	| 'urgent'
 	| 'selfService'
@@ -173,7 +180,7 @@ export async function listSeriesForAdmin(
 	if (scope !== 'all' && scope.length === 0) return [];
 
 	const where: SQL[] = [isNull(taskSeries.deletedAt)];
-	if (scope !== 'all') where.push(inArray(taskSeries.categoryId, scope));
+	if (scope !== 'all') where.push(seriesInCategories(db, scope));
 
 	const rows = await db
 		.select({
@@ -182,24 +189,21 @@ export async function listSeriesForAdmin(
 			rule: taskSeries.rule,
 			anchor: taskSeries.anchor,
 			until: taskSeries.until,
-			pausedAt: taskSeries.pausedAt,
-			categoryId: category.id,
-			categoryName: category.name
+			pausedAt: taskSeries.pausedAt
 		})
 		.from(taskSeries)
-		.innerJoin(category, eq(taskSeries.categoryId, category.id))
 		.where(and(...where))
 		.orderBy(asc(taskSeries.title));
 
-	const upcoming = await upcomingOf(
-		db,
-		rows.map((r) => r.id),
-		today
-	);
+	const ids = rows.map((r) => r.id);
+	const [upcoming, categories] = await Promise.all([
+		upcomingOf(db, ids, today),
+		categoriesOfSeries(db, ids)
+	]);
 	return rows.map((r) => ({
 		id: r.id,
 		title: r.title,
-		category: { id: r.categoryId, name: r.categoryName },
+		categories: categories.get(r.id) ?? [],
 		rule: r.rule,
 		anchor: r.anchor,
 		until: r.until,
@@ -214,8 +218,9 @@ async function loadSeries(db: Db, actor: Actor, seriesId: string) {
 		where: and(eq(taskSeries.id, seriesId), isNull(taskSeries.deletedAt))
 	});
 	if (!s) throw new DomainError('series_not_found');
-	await assertManagesCategory(db, actor, s.categoryId);
-	return s;
+	const categoryIds = await seriesCategoryIds(db, seriesId);
+	await assertManagesAny(db, actor, categoryIds);
+	return { ...s, categoryIds };
 }
 
 export async function getSeriesForAdmin(
@@ -228,7 +233,7 @@ export async function getSeriesForAdmin(
 	return {
 		id: s.id,
 		title: s.title,
-		categoryId: s.categoryId,
+		categoryIds: s.categoryIds,
 		description: s.description,
 		urgent: s.urgent,
 		selfService: s.selfService,
@@ -277,7 +282,6 @@ export async function previewSeries(
 // ---- writes ----------------------------------------------------------------------
 
 const seriesColumns = (d: SeriesData) => ({
-	categoryId: d.categoryId,
 	title: d.title,
 	description: d.description,
 	urgent: d.urgent,
@@ -304,14 +308,15 @@ export async function createSeries(
 	{ today = localToday() }: Today = {}
 ): Promise<string> {
 	const data = parse(SeriesInput, input);
-	await assertManagesCategory(db, actor, data.categoryId);
+	await assertAssignable(db, actor, data.categoryIds);
 	await assertUsableImage(db, actor, data.imageId);
 	return db.transaction(async (tx) => {
 		const [s] = await tx
 			.insert(taskSeries)
 			.values({ ...seriesColumns(data), createdBy: actor.id })
 			.returning({ id: taskSeries.id });
-		// links first: new occurrences copy them
+		// categories and links first: new occurrences copy them
+		await setSeriesCategories(tx, s.id, data.categoryIds);
 		await setLinks(tx, { type: 'series', id: s.id }, data.links);
 		await generateOccurrences(tx, s.id, { today });
 		return s.id;
@@ -331,12 +336,11 @@ export async function updateSeries(
 ) {
 	const data = parse(SeriesInput, input);
 	const current = await loadSeries(db, actor, seriesId);
-	if (data.categoryId !== current.categoryId) {
-		await assertManagesCategory(db, actor, data.categoryId);
-	}
+	await assertAssignable(db, actor, data.categoryIds);
 	await assertUsableImage(db, actor, data.imageId, current.imageId);
 	await db.transaction(async (tx) => {
 		await tx.update(taskSeries).set(seriesColumns(data)).where(eq(taskSeries.id, seriesId));
+		await setSeriesCategories(tx, seriesId, data.categoryIds);
 		await setLinks(tx, { type: 'series', id: seriesId }, data.links);
 		await generateOccurrences(tx, seriesId, { today, replan: true });
 	});

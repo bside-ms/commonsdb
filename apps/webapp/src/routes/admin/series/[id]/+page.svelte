@@ -9,14 +9,14 @@
 	import { errorMessage, fieldError as err } from '#lib/i18n/errors.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { Badge, Button, Card, FormField, Input, toast } from '#lib/ui';
-	import { manageableCategories } from '../../tasks/tasks.remote';
+	import { assignableCategories } from '../../tasks/tasks.remote';
 	import Occurrences from '../Occurrences.svelte';
 	import SeriesForm from '../SeriesForm.svelte';
 	import { ruleText } from '../rule-text.ts';
 	import { addDate, adminSeries, end, pause, remove, resume } from '../series.remote';
 
 	const [series, categories] = $derived(
-		await Promise.all([adminSeries(page.params.id!), manageableCategories()])
+		await Promise.all([adminSeries(page.params.id!), assignableCategories()])
 	);
 
 	const pauseForm = $derived(pause.for(series.id));

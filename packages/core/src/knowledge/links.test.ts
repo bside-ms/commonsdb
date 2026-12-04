@@ -37,7 +37,7 @@ beforeEach(async () => {
 
 const task = (over: Record<string, unknown> = {}) => ({
 	title: 'Hecke schneiden',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: '2026-11-20',
 	shifts: [{ hours: '1' }],

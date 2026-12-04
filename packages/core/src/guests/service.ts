@@ -4,14 +4,15 @@
  * The repros are credited when someone redeems it (or an admin assigns
  * it). Codes run out after CLAIM_VALID_MONTHS; admins can still assign.
  */
-import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '@commonsdb/db';
-import { action, category, profile, shift, shiftClaim, task } from '@commonsdb/db/schema';
+import { action, profile, shift, shiftClaim, task } from '@commonsdb/db/schema';
 import { DomainError } from '../errors.ts';
 import { isAdmin, type Actor } from '../roles.ts';
 import { parse } from '../validation.ts';
 import { isActionLead } from '../actions/service.ts';
-import { assertManagesCategory, canManageCategory, manageableCategories } from '../tasks/policy.ts';
+import { canManageAny, manageableCategories } from '../tasks/policy.ts';
+import { assertManagesTask, taskCategoryIds, taskInCategories } from '../tasks/categories.ts';
 import { localToday } from '../tasks/shifts.ts';
 import { confirmGuestShift, creditGuestShift } from '../tasks/guest-shifts.ts';
 import { isLeadInWindow } from '../actions/service.ts';
@@ -22,14 +23,14 @@ const expiry = () => sql`now() + ${`${CLAIM_VALID_MONTHS} months`}::interval`;
 
 // ---- who may record ---------------------------------------------------------
 
-/** Admin of the task's category, or a lead of its published Aktion in the lead window. */
+/** Admin of one of the task's categories, or a lead of its published Aktion in the lead window. */
 async function canRecordForTask(db: Db, actor: Actor, taskId: string, today: string) {
 	const t = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
-		columns: { categoryId: true, deletedAt: true, actionId: true }
+		columns: { deletedAt: true, actionId: true }
 	});
 	if (!t || t.deletedAt) throw new DomainError('task_not_found');
-	if (await canManageCategory(db, actor, t.categoryId)) return true;
+	if (await canManageAny(db, actor, await taskCategoryIds(db, taskId))) return true;
 	return t.actionId !== null && isLeadInWindow(db, actor, t.actionId, today);
 }
 
@@ -142,7 +143,7 @@ export async function listGuestClaimsForAdmin(db: Db, actor: Actor): Promise<Gue
 	const scope = await manageableCategories(db, actor);
 	if (scope !== 'all' && scope.length === 0) return [];
 	const where: SQL[] = [];
-	if (scope !== 'all') where.push(inArray(task.categoryId, scope));
+	if (scope !== 'all') where.push(taskInCategories(db, scope));
 
 	const creator = sql<
 		string | null
@@ -168,7 +169,6 @@ export async function listGuestClaimsForAdmin(db: Db, actor: Actor): Promise<Gue
 		.from(shiftClaim)
 		.innerJoin(shift, eq(shift.id, shiftClaim.shiftId))
 		.innerJoin(task, eq(task.id, shift.taskId))
-		.innerJoin(category, eq(category.id, task.categoryId))
 		.leftJoin(action, eq(action.id, task.actionId))
 		.where(where.length ? and(...where) : undefined)
 		.orderBy(sql`${shiftClaim.claimedAt} is not null`, desc(shiftClaim.createdAt))
@@ -198,14 +198,14 @@ async function loadManagedClaim(db: Db, actor: Actor, claimId: string) {
 			shiftId: shiftClaim.shiftId,
 			createdBy: shiftClaim.createdBy,
 			claimedAt: shiftClaim.claimedAt,
-			categoryId: task.categoryId
+			taskId: shift.taskId
 		})
 		.from(shiftClaim)
 		.innerJoin(shift, eq(shift.id, shiftClaim.shiftId))
 		.innerJoin(task, eq(task.id, shift.taskId))
 		.where(eq(shiftClaim.id, claimId));
 	if (!c) throw new DomainError('claim_not_found');
-	await assertManagesCategory(db, actor, c.categoryId);
+	await assertManagesTask(db, actor, c.taskId);
 	if (c.claimedAt) throw new DomainError('claim_used');
 	return c;
 }

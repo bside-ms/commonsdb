@@ -60,7 +60,7 @@ async function setup({ date = day(0), shifts = [{ hours: '2' }] } = {}) {
 	});
 	const taskId = await createTask(db, admin, {
 		title: 'Hecke schneiden',
-		categoryId: cat.Garten,
+		categoryIds: [cat.Garten],
 		whenKind: 'date',
 		startsOn: date,
 		shifts

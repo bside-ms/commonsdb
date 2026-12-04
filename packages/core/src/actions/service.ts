@@ -11,7 +11,7 @@ import type { RichTextDoc } from '@commonsdb/richtext';
 import { DomainError } from '../errors.ts';
 import { isAdmin, type Actor } from '../roles.ts';
 import { parse } from '../validation.ts';
-import { assertManagesCategory } from '../tasks/policy.ts';
+import { assertManagesTask } from '../tasks/categories.ts';
 import { localToday } from '../tasks/shifts.ts';
 import { ActionInput } from './schema.ts';
 import { addDays, type Tx } from '../tasks/index.ts';
@@ -200,10 +200,10 @@ export async function markTaskForAction(
 ) {
 	const t = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
-		columns: { categoryId: true, deletedAt: true }
+		columns: { deletedAt: true }
 	});
 	if (!t || t.deletedAt) throw new DomainError('task_not_found');
-	await assertManagesCategory(db, actor, t.categoryId);
+	await assertManagesTask(db, actor, taskId);
 	if (actionId) {
 		const a = await db.query.action.findFirst({
 			where: eq(action.id, actionId),

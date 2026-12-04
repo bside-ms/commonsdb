@@ -43,7 +43,7 @@ beforeEach(async () => {
 
 const input = (over: Record<string, unknown> = {}) => ({
 	title: 'Hecke schneiden',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: addDays(TODAY, 2),
 	shifts: [{ hours: '2' }],

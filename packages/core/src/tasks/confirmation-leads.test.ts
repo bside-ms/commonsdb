@@ -47,7 +47,7 @@ async function reported(who: Actor, { title = 'Hecke schneiden', leadIds = [lead
 	});
 	const taskId = await createTask(db, admin, {
 		title,
-		categoryId: cat.Garten,
+		categoryIds: [cat.Garten],
 		whenKind: 'date',
 		startsOn: day(0),
 		shifts: [{ hours: '2' }]

@@ -35,7 +35,7 @@ beforeEach(async () => {
 
 const input = (over: Record<string, unknown> = {}) => ({
 	title: 'Hecke schneiden',
-	categoryId: cat.Garten,
+	categoryIds: [cat.Garten],
 	whenKind: 'date',
 	startsOn: '2026-11-20',
 	shifts: [{ hours: '1,5' }],
@@ -66,7 +66,7 @@ describe('listConfirmations', () => {
 	test('reported shifts in the admin’s categories, oldest first', async () => {
 		const a = await reported();
 		const b = await reported(kim, { title: 'Rasen mähen' });
-		await reported(kim, { categoryId: cat.Kochen });
+		await reported(kim, { categoryIds: [cat.Kochen] });
 
 		const list = await listConfirmations(db, admin);
 		assert.deepEqual(

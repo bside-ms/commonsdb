@@ -38,7 +38,7 @@
 			{/if}
 			{#if task.urgent}<Badge tone="attention">{m.task_urgent()}</Badge>{/if}
 			{#if shifts.together}<Badge tone="success">{m.task_together()}</Badge>{/if}
-			<Badge outline>{task.category.name}</Badge>
+			{#each task.categories as c (c.id)}<Badge outline>{c.name}</Badge>{/each}
 		</span>
 		<span class="mt-auto text-small text-muted">{meta}</span>
 	</span>
