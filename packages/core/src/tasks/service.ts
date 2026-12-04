@@ -21,6 +21,7 @@ import {
 	shift,
 	superCategory,
 	task,
+	taskSeries,
 	user,
 	type ShiftStatus,
 	type WhenKind,
@@ -37,6 +38,7 @@ import {
 } from '../knowledge/links.ts';
 import { assertSuperadmin, type Actor } from '../roles.ts';
 import { assertUsableImage } from './images.ts';
+import type { SeriesRule } from './series/rule.ts';
 import { parse } from '../validation.ts';
 import { assertManagesAny, canManageAny, manageableCategories } from './policy.ts';
 import {
@@ -146,7 +148,75 @@ export type TaskDetail = Omit<TaskListItem, 'shifts'> & {
 	shifts: MemberShift[];
 	/** Linked wiki pages (slice 6b). */
 	links: TaskLink[];
+	/** For an occurrence of a series: the rule and the coming dates. */
+	series: { rule: SeriesRule; dates: SeriesDate[] } | null;
 };
+
+/** A coming date of a series, on an occurrence's page ("Weitere Termine"). */
+export type SeriesDate = {
+	taskId: string;
+	whenKind: WhenKind;
+	startsOn: string;
+	endsOn: string | null;
+	total: number;
+	free: number;
+	/** The actor holds a shift there. */
+	mine: boolean;
+	/** Who is on it (members' display names; guests as null + guest). */
+	people: { name: string | null; guest: boolean }[];
+	/** Taking "this date" takes its first free shift. */
+	firstFreeShiftId: string | null;
+};
+
+/** How many coming dates an occurrence's page lists. */
+const SERIES_DATES = 6;
+
+/** The series' live occurrences from today on, current one included. */
+async function seriesDates(
+	db: Db,
+	actor: Actor,
+	seriesId: string,
+	today: string
+): Promise<SeriesDate[]> {
+	const rows = await db
+		.select({
+			id: task.id,
+			whenKind: task.whenKind,
+			startsOn: task.startsOn,
+			endsOn: task.endsOn
+		})
+		.from(task)
+		.where(
+			and(
+				eq(task.seriesId, seriesId),
+				isNull(task.deletedAt),
+				sql`coalesce(${task.endsOn}, ${task.startsOn}) >= ${today}`
+			)
+		)
+		.orderBy(asc(task.startsOn))
+		.limit(SERIES_DATES);
+	const shifts = await loadShifts(
+		db,
+		rows.map((r) => r.id)
+	);
+	return rows.map((r) => {
+		const list = shifts.get(r.id) ?? [];
+		const free = list.filter((x) => x.status === 'open');
+		return {
+			taskId: r.id,
+			whenKind: r.whenKind,
+			startsOn: r.startsOn,
+			endsOn: r.endsOn,
+			total: list.length,
+			free: free.length,
+			mine: list.some((x) => x.assigneeId === actor.id),
+			people: list
+				.filter((x) => x.status !== 'open')
+				.map((x) => ({ name: x.guest ? x.guestName : x.assigneeName, guest: x.guest })),
+			firstFreeShiftId: free[0]?.id ?? null
+		};
+	});
+}
 
 /** One shift as admins see it, in the list and on the edit page. */
 export type AdminShift = ShiftTimes & {
@@ -478,7 +548,15 @@ export async function getTaskForMember(
 				notes: mine ? { report: s.reportNote, sentBack: s.sendBackNote } : null
 			};
 		}),
-		links: await listTaskLinks(db, taskId)
+		links: await listTaskLinks(db, taskId),
+		series: r.seriesId
+			? {
+					rule: await db.query.taskSeries
+						.findFirst({ where: eq(taskSeries.id, r.seriesId), columns: { rule: true } })
+						.then((x) => x!.rule),
+					dates: await seriesDates(db, actor, r.seriesId, today)
+				}
+			: null
 	};
 }
 

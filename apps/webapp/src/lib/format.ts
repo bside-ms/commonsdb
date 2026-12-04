@@ -33,6 +33,26 @@ export function formatWhen(t: {
 	return `${formatDay(t.startsOn, false)} – ${formatDay(t.endsOn, false)}`;
 }
 
+function formatDayLong(iso: string, withWeekday: boolean) {
+	const date = day(iso);
+	return new Intl.DateTimeFormat(getLocale(), {
+		weekday: withWeekday ? 'long' : undefined,
+		day: 'numeric',
+		month: 'long',
+		year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+	}).format(date);
+}
+
+/** "Samstag, 12. Dezember" or "1. Dezember bis 20. Dezember" (task pages). */
+export function formatWhenLong(t: {
+	whenKind: 'date' | 'range';
+	startsOn: string;
+	endsOn: string | null;
+}) {
+	if (t.whenKind === 'date' || !t.endsOn) return formatDayLong(t.startsOn, true);
+	return m.ui_range({ from: formatDayLong(t.startsOn, false), to: formatDayLong(t.endsOn, false) });
+}
+
 /** A point in time as a calendar day: "15.11." or "15.11.2025". */
 export function formatDate(date: Date) {
 	const sameYear = date.getFullYear() === new Date().getFullYear();

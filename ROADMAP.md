@@ -734,9 +734,10 @@ person, "only once"), admin nav order and confirmation badge.
 
 **Members, next (in this order):**
 
-1. **Task view.** Photo and facts side by side; description before
-   shifts; one "Diese Schicht annehmen" per shift instead of the sticky
-   card with radios; "Schon dabei: …"; "Weitere Termine" for series.
+1. ~~**Task view.**~~ Done: photo beside title and facts; description
+   before shifts; one form per shift (take, or report/give back on your
+   own); "Schon dabei"; "Weitere Termine" (next 6 dates, take the first
+   free shift of a date). Sharing a task stays open (see below).
 2. **Task list.** Card grid; one card per series with "und N weitere
    Termine"; badges Heute machbar / Dringend / Gemeinsam / Rhythmus;
    toggles first, areas and categories (multi-select) behind "Mehr
