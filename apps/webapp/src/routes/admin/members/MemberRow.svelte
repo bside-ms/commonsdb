@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage } from '#lib/i18n/errors.ts';
 	import { formatRepros } from '#lib/format.ts';
-	import { PLATFORM_ROLES } from '@commonsdb/core';
+	import { PLATFORM_ROLES } from '@commonsdb/core/constants';
 	import { Badge, Button, FormField, Input, Select, Textarea, toast } from '#lib/ui';
 	import { adjust, setRole } from './members.remote';
 

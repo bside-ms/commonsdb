@@ -1,6 +1,7 @@
 import { DomainError } from './errors.ts';
+import { PLATFORM_ROLES } from './constants.ts';
 
-export const PLATFORM_ROLES = ['member', 'admin', 'superadmin'] as const;
+export { PLATFORM_ROLES };
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
 /** The minimum core needs to know about whoever is acting. */

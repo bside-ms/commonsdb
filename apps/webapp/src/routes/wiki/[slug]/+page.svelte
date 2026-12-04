@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { WIKI_MAX_DEPTH } from '@commonsdb/core';
+	import { WIKI_MAX_DEPTH } from '@commonsdb/core/constants';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage } from '#lib/i18n/errors.ts';
 	import { formatStamp } from '#lib/format.ts';

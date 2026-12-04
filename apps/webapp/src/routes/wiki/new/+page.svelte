@@ -5,7 +5,7 @@
 	import { ArrowLeft } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { WIKI_MAX_DEPTH } from '@commonsdb/core';
+	import { WIKI_MAX_DEPTH } from '@commonsdb/core/constants';
 	import { isAllowedHref, profiles } from '@commonsdb/richtext';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorMessage, fieldError } from '#lib/i18n/errors.ts';

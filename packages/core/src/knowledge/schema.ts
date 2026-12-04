@@ -1,8 +1,6 @@
 import * as v from 'valibot';
 import { parseRichText } from '@commonsdb/richtext';
-
-/** Top level + two below. */
-export const WIKI_MAX_DEPTH = 3;
+export { WIKI_MAX_DEPTH } from '../constants.ts';
 
 const Title = v.pipe(
 	v.string('wiki_title_required'),
