@@ -91,7 +91,7 @@ immediate lockout is ever needed.
 KEYCLOAK_ROLE_ADMIN set, every Keycloak login maps the client roles from the access token: …_admin → admin, anything
 else → member. Superadmin is granted in the app (first ones via SQL) and kept only while Keycloak still says admin;
 losing …_admin there makes a superadmin a member at the next login, also the last one. In the app, superadmins can then
-only switch admin ↔ superadmin. Changes in Keycloak apply at the next login (same as sessions). Category scopes (
+only switch admin ↔ superadmin. Changes in Keycloak apply at the next login (same as sessions). Responsibilities (
 capability) stay in the app.
 
 ### Roles
@@ -107,8 +107,10 @@ where email = '...';
 
 After that, superadmins manage roles in the app under Admin → Mitglieder.
 There is always at least one superadmin; the app refuses to demote the
-last one. Admins only see the categories assigned to them under Admin →
-Zuständigkeiten.
+last one. Every admin sees and edits everything; the categories assigned
+under Admin → Zuständigkeiten only decide what an admin sees first
+(default "Meine Bereiche" filters, nav badges). Admins without any are
+responsible for everything.
 
 ### Checks and tests
 

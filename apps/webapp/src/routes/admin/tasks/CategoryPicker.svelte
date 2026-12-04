@@ -1,8 +1,8 @@
 <!--
 	The categories of a task or series: one to three checkboxes, grouped
-	by super category. Every admin of a picked category is responsible for
-	the task. Admins see everyone's categories, but one of their own has to
-	stay picked (core checks it; the hint says so). Plain checkboxes, so it
+	by super category. Every admin may pick any; categories outside the
+	admin's own areas are only marked, so it's clear who will have the task
+	up front. Plain checkboxes, so it
 	works without JS; the order saved is the order on the page.
 -->
 <script lang="ts">
@@ -20,7 +20,7 @@
 
 	let { field, groups, initial }: Props = $props();
 
-	/** Superadmins own every category: no need to tell theirs apart. */
+	/** No own areas (or superadmin): responsible for all, nothing to mark. */
 	const ownsAll = $derived(groups.every((g) => g.categories.every((c) => c.mine)));
 	const error = $derived(err(field));
 	const uid = $props.id();
@@ -29,7 +29,7 @@
 <fieldset class="grid gap-3" aria-describedby="{uid}-hint{error ? ` ${uid}-error` : ''}">
 	<legend class="mb-1.5 text-small font-semibold">{m.task_categories()}</legend>
 	<p id="{uid}-hint" class="text-small text-muted">
-		{ownsAll ? m.task_categories_hint() : m.task_categories_hint_admin()}
+		{m.task_categories_hint()}
 	</p>
 	<div class="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
 		{#each groups as group (group.id)}

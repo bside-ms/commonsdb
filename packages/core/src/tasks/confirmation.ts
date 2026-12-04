@@ -5,7 +5,7 @@ import { DomainError } from '../errors.ts';
 import { creditShift } from '../ledger/internal.ts';
 import { isSuperadmin, type Actor } from '../roles.ts';
 import { parse } from '../validation.ts';
-import { canManageAny, manageableCategories } from './policy.ts';
+import { canManageAny, manageableCategories, responsibleCategories } from './policy.ts';
 import {
 	categoriesOfTasks,
 	taskCategoryIds,
@@ -88,15 +88,25 @@ async function selectReported(db: Db, actor: Actor, where: SQL[]): Promise<Confi
 	});
 }
 
-export async function listConfirmations(db: Db, actor: Actor): Promise<ConfirmationItem[]> {
-	const scope = await manageableCategories(db, actor);
+/**
+ * Reported shifts waiting for confirmation. Every admin may confirm any
+ * of them; `mine` narrows the list to the admin's own areas (policy.ts).
+ */
+export async function listConfirmations(
+	db: Db,
+	actor: Actor,
+	{ mine = false }: { mine?: boolean } = {}
+): Promise<ConfirmationItem[]> {
+	const scope = mine
+		? await responsibleCategories(db, actor)
+		: await manageableCategories(db, actor);
 	if (scope !== 'all' && scope.length === 0) return [];
 	return selectReported(db, actor, scope === 'all' ? [] : [taskInCategories(db, scope)]);
 }
 
-/** How many reported shifts wait for this admin (nav badge, banner). */
+/** How many reported shifts in the admin's own areas wait (nav badge, banner). */
 export async function countConfirmations(db: Db, actor: Actor): Promise<number> {
-	return (await listConfirmations(db, actor)).filter((c) => c.canConfirm).length;
+	return (await listConfirmations(db, actor, { mine: true })).filter((c) => c.canConfirm).length;
 }
 
 /**

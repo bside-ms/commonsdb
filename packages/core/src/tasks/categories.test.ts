@@ -13,6 +13,7 @@ import {
 	updateCategory
 } from './categories.ts';
 import { confirmShift, listConfirmations } from './confirmation.ts';
+import { responsibleCategories } from './policy.ts';
 import { createSeries, getSeriesForAdmin } from './series/service.ts';
 import {
 	createTask,
@@ -105,7 +106,7 @@ describe('a task in several categories', () => {
 		assert.deepEqual((await getTaskForAdmin(db, sa, id)).categoryIds, [cat.Kochen]);
 	});
 
-	test('admins of each category see it and may edit it', async () => {
+	test('admins of every category see it and may edit it', async () => {
 		const id = await createTask(db, cleaning, input());
 		for (const admin of [cleaning, events]) {
 			assert.deepEqual(
@@ -116,25 +117,11 @@ describe('a task in several categories', () => {
 		}
 	});
 
-	test('saving needs at least one category the actor manages', async () => {
-		// adding a category of someone else is fine
-		const id = await createTask(db, cleaning, input({ categoryIds: [cat.Reinigung, cat.Kochen] }));
-		// but not a set without any of the own ones
-		assert.deepEqual(
-			await codeOf(() => createTask(db, cleaning, input({ categoryIds: [cat.Kochen] }))),
-			{
-				code: 'forbidden'
-			}
-		);
-		assert.deepEqual(
-			await codeOf(() => updateTask(db, cleaning, id, input({ categoryIds: [cat.Aufbau] }))),
-			{ code: 'forbidden' }
-		);
-		// and nobody edits a task outside their categories
-		const kitchenOnly = await createTask(db, sa, input({ categoryIds: [cat.Kochen] }));
-		assert.deepEqual(await codeOf(() => updateTask(db, events, kitchenOnly, input())), {
-			code: 'forbidden'
-		});
+	test('any admin may put a task into any categories; members may not', async () => {
+		const id = await createTask(db, cleaning, input({ categoryIds: [cat.Kochen] }));
+		await updateTask(db, events, id, input({ categoryIds: [cat.Garten] }));
+		assert.deepEqual((await getTaskForAdmin(db, cleaning, id)).categoryIds, [cat.Garten]);
+		assert.deepEqual(await codeOf(() => createTask(db, kim, input())), { code: 'forbidden' });
 	});
 
 	test('either category admin may confirm', async () => {
@@ -234,7 +221,8 @@ describe('category management', () => {
 			code: 'category_in_use'
 		});
 		await deleteCategory(db, sa, cat.Reinigung); // cleaning admin's capability goes too
-		assert.deepEqual(await listTasksForAdmin(db, cleaning), []);
+		// no capability left: responsible for everything again
+		assert.equal(await responsibleCategories(db, cleaning), 'all');
 	});
 
 	test('a super category must be empty to be deleted', async () => {

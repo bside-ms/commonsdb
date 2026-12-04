@@ -40,7 +40,12 @@ import { assertSuperadmin, type Actor } from '../roles.ts';
 import { assertUsableImage } from './images.ts';
 import type { SeriesRule } from './series/rule.ts';
 import { parse } from '../validation.ts';
-import { assertManagesAny, canManageAny, manageableCategories } from './policy.ts';
+import {
+	assertManagesAny,
+	canManageAny,
+	manageableCategories,
+	responsibleCategories
+} from './policy.ts';
 import {
 	assertAssignable,
 	assertManagesTask,
@@ -281,13 +286,12 @@ export type AssignableGroup = Omit<CategoryGroup, 'categories'> & {
 };
 
 /**
- * Every category, for the task and series forms: besides their own, admins
- * may add others' categories, as long as one of their own stays picked
- * (categories.ts). Superadmins own all of them.
+ * Every category, for the task and series forms. `mine` marks the
+ * actor's own areas (all of them when they have none, and for superadmins).
  */
 export async function listAssignableCategories(db: Db, actor: Actor): Promise<AssignableGroup[]> {
-	const scope = await manageableCategories(db, actor);
-	if (scope !== 'all' && scope.length === 0) throw new DomainError('forbidden');
+	if ((await manageableCategories(db, actor)) !== 'all') throw new DomainError('forbidden');
+	const scope = await responsibleCategories(db, actor);
 	return (await listCategories(db)).map((g) => ({
 		...g,
 		categories: g.categories.map((c) => ({
@@ -814,6 +818,10 @@ export async function listTasksForAdmin(
 	if (f.superCategoryIds.length) where.push(taskInSuperCategories(db, f.superCategoryIds));
 	if (f.categoryIds.length) where.push(taskInCategories(db, f.categoryIds));
 	if (f.onlyOnce) where.push(isNull(task.seriesId));
+	if (f.mine) {
+		const own = await responsibleCategories(db, actor);
+		if (own !== 'all') where.push(taskInCategories(db, own));
+	}
 
 	const rows = await db
 		.select({ ...listColumns, deletedAt: task.deletedAt })

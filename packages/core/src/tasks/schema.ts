@@ -214,6 +214,8 @@ export const AdminTaskFilter = v.object({
 	categoryIds: idList,
 	/** Hide occurrences of series. */
 	onlyOnce: checkbox(),
+	/** Only the admin's own areas (policy.ts, responsibleCategories). */
+	mine: checkbox(),
 	deleted: checkbox()
 });
 

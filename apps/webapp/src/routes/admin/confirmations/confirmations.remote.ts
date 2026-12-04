@@ -16,8 +16,9 @@ import { requireAdmin, toFormIssues, toHttpError } from '#lib/server/guards.ts';
 
 const Id = v.pipe(v.string(), v.uuid());
 
-export const confirmations = query(async () =>
-	listConfirmations(db, requireAdmin()).catch(toHttpError)
+/** `mine`: only the admin's own areas (the page's default when they have some). */
+export const confirmations = query(v.object({ mine: v.boolean() }), async ({ mine }) =>
+	listConfirmations(db, requireAdmin(), { mine }).catch(toHttpError)
 );
 
 /** Reported shifts this admin can confirm: nav badge and the task list banner. */

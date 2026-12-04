@@ -109,7 +109,7 @@ test('a lead of another Aktion, or a plain member, may not', async () => {
 	});
 });
 
-test('the Aktion list: leads see all with notes; others by category or nothing', async () => {
+test('the Aktion list: leads see all with notes; every admin too; members nothing', async () => {
 	const { actionId } = await reported(kim);
 
 	const [item] = await listConfirmationsForAction(db, lead, actionId, { today: day(0) });
@@ -117,7 +117,7 @@ test('the Aktion list: leads see all with notes; others by category or nothing',
 	assert.equal(item.canConfirm, true);
 
 	assert.equal((await listConfirmationsForAction(db, admin, actionId)).length, 1);
-	assert.equal((await listConfirmationsForAction(db, kitchenAdmin, actionId)).length, 0);
+	assert.equal((await listConfirmationsForAction(db, kitchenAdmin, actionId)).length, 1);
 	assert.equal((await listConfirmationsForAction(db, kim, actionId)).length, 0);
 	assert.equal((await listConfirmationsForAction(db, lead, actionId, { today: day(8) })).length, 0);
 });

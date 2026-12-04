@@ -30,7 +30,7 @@ import {
 import type { RichTextDoc } from '@commonsdb/richtext';
 import { DomainError, ValidationError } from '../errors.ts';
 import { isAdmin, type Actor } from '../roles.ts';
-import { manageableCategories } from '../tasks/policy.ts';
+import { responsibleCategories } from '../tasks/policy.ts';
 import { taskInCategories } from '../tasks/categories.ts';
 import { parse } from '../validation.ts';
 import { visiblePhotoId } from '../profile/photo.ts';
@@ -566,13 +566,12 @@ function assertAdmin(actor: Actor) {
 }
 
 /**
- * The admin's default category filter: their capabilities. Superadmins
- * and admins without capabilities see everything.
+ * The admin's default category filter: their own areas (policy.ts).
+ * Superadmins and admins without capabilities see everything.
  */
 export async function defaultAdminInboxCategories(db: Db, actor: Actor): Promise<'all' | string[]> {
 	assertAdmin(actor);
-	const scope = await manageableCategories(db, actor);
-	return scope === 'all' || scope.length === 0 ? 'all' : scope;
+	return responsibleCategories(db, actor);
 }
 
 /**

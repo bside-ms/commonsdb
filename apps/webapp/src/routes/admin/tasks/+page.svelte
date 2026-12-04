@@ -20,6 +20,7 @@
 	import { Button, Card, Chip, EmptyState, Input } from '#lib/ui';
 	import { adminTasks, manageableCategories } from './tasks.remote';
 	import { confirmationCount } from '../confirmations/confirmations.remote';
+	import { hasOwnScope } from '../messages/messages.remote';
 	import TaskRow from './TaskRow.svelte';
 	import TakenShiftRow from './TakenShiftRow.svelte';
 
@@ -33,13 +34,15 @@
 	const supers = $derived(params.getAll('super'));
 	const cats = $derived(params.getAll('category'));
 	const deleted = $derived(tab === 'deleted');
+	// own areas first (like the inbox); ?scope=all shows everything
+	const scope = $derived(params.get('scope') === 'all' ? 'all' : 'mine');
 
-	const [groups, tasks, waiting] = $derived(
-		await Promise.all([
-			manageableCategories(),
-			adminTasks({ q, superCategoryIds: supers, categoryIds: cats, onlyOnce, deleted }),
-			confirmationCount()
-		])
+	const [ownScope, groups, waiting] = $derived(
+		await Promise.all([hasOwnScope(), manageableCategories(), confirmationCount()])
+	);
+	const mine = $derived(ownScope && scope === 'mine');
+	const tasks = $derived(
+		await adminTasks({ q, superCategoryIds: supers, categoryIds: cats, onlyOnce, mine, deleted })
 	);
 
 	const hasCategories = $derived(groups.length > 0);
@@ -155,6 +158,7 @@
 		role="search"
 	>
 		{#if tab !== 'open'}<input type="hidden" name="tab" value={tab} />{/if}
+		{#if scope === 'all'}<input type="hidden" name="scope" value="all" />{/if}
 		{#each supers as id (id)}<input type="hidden" name="super" value={id} />{/each}
 		{#each cats as id (id)}<input type="hidden" name="category" value={id} />{/each}
 		<Input
@@ -187,6 +191,17 @@
 			</Button>
 		{/if}
 	</form>
+
+	{#if ownScope}
+		<p class="mt-4 flex flex-wrap gap-2">
+			<Chip href={withParams({ scope: undefined })} pressed={scope === 'mine'}>
+				{m.admin_messages_scope_mine()}
+			</Chip>
+			<Chip href={withParams({ scope: 'all' })} pressed={scope === 'all'}>
+				{m.admin_messages_scope_all()}
+			</Chip>
+		</p>
+	{/if}
 
 	<nav class="mt-4 grid gap-2" aria-label={m.admin_tasks_filter_categories()}>
 		<div class="flex flex-wrap gap-1.75">

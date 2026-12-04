@@ -158,11 +158,8 @@ describe('createSeries', () => {
 		);
 	});
 
-	test('only in categories the admin manages', async () => {
-		assert.deepEqual(
-			await codeOf(() => createSeries(db, admin, input({ categoryIds: [cat.Kochen] }))),
-			{ code: 'forbidden' }
-		);
+	test('any admin, in any category; members not', async () => {
+		await createSeries(db, admin, input({ categoryIds: [cat.Kochen] }));
 		assert.deepEqual(await codeOf(() => createSeries(db, kim, input())), { code: 'forbidden' });
 	});
 
@@ -386,9 +383,9 @@ describe('pause, resume, end, delete', () => {
 		});
 	});
 
-	test('only in managed categories', async () => {
+	test('any admin; members not', async () => {
 		const id = await createSeries(db, admin, input());
-		assert.deepEqual(await codeOf(() => pauseSeries(db, otherAdmin, id)), { code: 'forbidden' });
+		await pauseSeries(db, otherAdmin, id);
 		assert.deepEqual(await codeOf(() => deleteSeries(db, kim, id)), { code: 'forbidden' });
 	});
 });
@@ -412,23 +409,25 @@ describe('previewSeries', () => {
 });
 
 describe('listSeriesForAdmin', () => {
-	test('scoped; upcoming occurrences with free shifts and who is on them', async () => {
+	test('every series; upcoming occurrences with free shifts and who is on them', async () => {
 		const id = await createSeries(db, admin, input());
 		await createSeries(db, superadmin, input({ title: 'Suppe', categoryIds: [cat.Kochen] }));
 		const [first] = await occurrences(id);
 		await takeShift(db, kim, (await getTaskForAdmin(db, admin, first.id)).shifts[0].id);
 
-		const list = await listSeriesForAdmin(db, admin);
+		const list = (await listSeriesForAdmin(db, admin)).filter((s) => s.title === 'Bar putzen');
 		assert.deepEqual(
 			list.map((s) => [s.title, s.state, s.upcoming.length]),
 			[['Bar putzen', 'running', 3]]
 		);
+		assert.equal((await listSeriesForAdmin(db, admin)).length, 2);
 		assert.deepEqual(
 			[list[0].upcoming[0].free, list[0].upcoming[0].total, list[0].upcoming[0].assignees],
 			[1, 2, ['Kim']]
 		);
 		assert.equal((await listSeriesForAdmin(db, superadmin)).length, 2);
-		assert.deepEqual(await listSeriesForAdmin(db, otherAdmin), []);
+		assert.equal((await listSeriesForAdmin(db, otherAdmin)).length, 2);
+		assert.deepEqual(await listSeriesForAdmin(db, kim), []);
 	});
 });
 

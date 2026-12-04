@@ -3,10 +3,8 @@
  * management.
  *
  * A task has one to MAX_CATEGORIES categories, in form order. Every admin
- * of any of them manages the task: edits it, confirms its shifts. Saving
- * needs at least one category the actor manages, so nobody can lock
- * themselves out; the others may be any category (ROADMAP, "Tasks in
- * several categories").
+ * may manage every task; the admins responsible for any of its categories
+ * get the extra attention (policy.ts).
  */
 import * as v from 'valibot';
 import { and, asc, count, eq, exists, inArray, ne, sql, type SQL } from 'drizzle-orm';
@@ -128,15 +126,12 @@ export const seriesInCategories = (db: Db, categoryIds: string[]): SQL =>
 
 // ---- permissions --------------------------------------------------------------
 
-/** Throws 'forbidden' unless the actor manages one of the task's categories. */
+/** Throws 'forbidden' unless the actor may manage the task (every admin may). */
 export async function assertManagesTask(db: Db, actor: Actor, taskId: string) {
 	await assertManagesAny(db, actor, await taskCategoryIds(db, taskId));
 }
 
-/**
- * Categories for a task or series being saved: they must exist, and the
- * actor must manage at least one of them.
- */
+/** Categories for a task or series being saved: an admin, and they must exist. */
 export async function assertAssignable(db: Db, actor: Actor, categoryIds: string[]) {
 	const found = await db
 		.select({ id: category.id })

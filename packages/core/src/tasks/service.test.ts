@@ -10,7 +10,6 @@ import {
 	getTaskForAdmin,
 	getTaskForMember,
 	listAdminCapabilities,
-	listManageableCategories,
 	listTasksForAdmin,
 	listTasksForMember,
 	releaseShift,
@@ -20,6 +19,7 @@ import {
 	takeShift,
 	updateTask
 } from './service.ts';
+import { responsibleCategories } from './policy.ts';
 import { shift } from '@commonsdb/db/schema';
 import { eq } from 'drizzle-orm';
 
@@ -147,16 +147,9 @@ describe('createTask', () => {
 		});
 	});
 
-	test('only in categories the admin manages', async () => {
-		assert.deepEqual(
-			await codeOf(() => createTask(db, admin, input({ categoryIds: [cat.Kochen] }))),
-			{
-				code: 'forbidden'
-			}
-		);
-		assert.deepEqual(await codeOf(() => createTask(db, otherAdmin, input())), {
-			code: 'forbidden'
-		});
+	test('any admin, in any category; members not', async () => {
+		await createTask(db, admin, input({ categoryIds: [cat.Kochen] }));
+		await createTask(db, otherAdmin, input());
 		assert.deepEqual(await codeOf(() => createTask(db, kim, input())), { code: 'forbidden' });
 		await createTask(db, superadmin, input({ categoryIds: [cat.Kochen] })); // superadmin: anywhere
 	});
@@ -180,13 +173,11 @@ describe('updateTask', () => {
 		);
 	});
 
-	test('moving to another category needs both categories', async () => {
+	test('moving to any other category is fine for admins', async () => {
 		const id = await createTask(db, admin, input());
-		assert.deepEqual(
-			await codeOf(() => updateTask(db, admin, id, input({ categoryIds: [cat.Kochen] }))),
-			{ code: 'forbidden' }
-		);
-		await updateTask(db, admin, id, input({ categoryIds: [cat.Reinigung] }));
+		await updateTask(db, admin, id, input({ categoryIds: [cat.Kochen] }));
+		await updateTask(db, otherAdmin, id, input({ categoryIds: [cat.Reinigung] }));
+		assert.deepEqual(await codeOf(() => updateTask(db, kim, id, input())), { code: 'forbidden' });
 	});
 });
 
@@ -210,10 +201,11 @@ describe('duplicate, delete, restore', () => {
 		assert.equal((await listTasksForMember(db, kim, {}, { today: LIST_DAY })).length, 1);
 	});
 
-	test('only in managed categories', async () => {
+	test('any admin; members not', async () => {
 		const id = await createTask(db, admin, input());
-		assert.deepEqual(await codeOf(() => deleteTask(db, otherAdmin, id)), { code: 'forbidden' });
-		assert.deepEqual(await codeOf(() => duplicateTask(db, otherAdmin, id)), { code: 'forbidden' });
+		await duplicateTask(db, otherAdmin, id);
+		await deleteTask(db, otherAdmin, id);
+		assert.deepEqual(await codeOf(() => restoreTask(db, kim, id)), { code: 'forbidden' });
 	});
 });
 
@@ -264,15 +256,12 @@ describe('releaseShift', () => {
 		assert.equal((await listTasksForMember(db, lu, {}, { today: LIST_DAY })).length, 1);
 	});
 
-	test('by another member: forbidden; by an admin of the category: fine', async () => {
+	test('by another member: forbidden; by any admin: fine', async () => {
 		const id = await createTask(db, admin, input());
 		const shiftId = (await shiftOf(id)).id;
 		await takeShift(db, kim, shiftId);
 		assert.deepEqual(await codeOf(() => releaseShift(db, lu, shiftId)), { code: 'forbidden' });
-		assert.deepEqual(await codeOf(() => releaseShift(db, otherAdmin, shiftId)), {
-			code: 'forbidden'
-		});
-		await releaseShift(db, admin, shiftId);
+		await releaseShift(db, otherAdmin, shiftId);
 		assert.equal((await shiftOf(id)).assigneeName, null);
 	});
 
@@ -321,18 +310,18 @@ describe('listTasksForMember', () => {
 });
 
 describe('listTasksForAdmin', () => {
-	test('scoped to the admin’s categories; the assignee is named', async () => {
+	test('every task for every admin; the assignee is named', async () => {
 		const garden = await createTask(db, admin, input());
 		await createTask(db, superadmin, input({ title: 'Suppe', categoryIds: [cat.Kochen] }));
 		await takeShift(db, kim, (await shiftOf(garden)).id);
 
-		const list = await listTasksForAdmin(db, admin);
+		const list = await listTasksForAdmin(db, admin, { mine: 'on' });
 		assert.deepEqual(
 			list.map((x) => [x.title, x.shifts[0].assigneeName]),
 			[['Hecke schneiden', 'Kim']]
 		);
-		assert.equal((await listTasksForAdmin(db, superadmin)).length, 2);
-		assert.deepEqual(await listTasksForAdmin(db, otherAdmin), []);
+		assert.equal((await listTasksForAdmin(db, admin)).length, 2);
+		assert.equal((await listTasksForAdmin(db, otherAdmin)).length, 2);
 		assert.deepEqual(await listTasksForAdmin(db, kim), []);
 	});
 });
@@ -340,13 +329,9 @@ describe('listTasksForAdmin', () => {
 // ---- capabilities -----------------------------------------------------------
 
 describe('capabilities', () => {
-	test('replace the set; manageable categories follow', async () => {
+	test('replace the set; the own areas follow', async () => {
 		await setCapabilities(db, superadmin, otherAdmin.id, [cat.Kochen, cat.Kochen]);
-		const groups = await listManageableCategories(db, otherAdmin);
-		assert.deepEqual(
-			groups.map((g) => [g.name, g.categories.map((c) => c.name)]),
-			[['Küche', ['Kochen']]]
-		);
+		assert.deepEqual(await responsibleCategories(db, otherAdmin), [cat.Kochen]);
 		const admins = await listAdminCapabilities(db, superadmin);
 		assert.deepEqual(
 			admins.map((a) => [a.id, a.categoryIds.length]),

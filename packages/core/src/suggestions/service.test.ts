@@ -8,6 +8,7 @@ import type { Actor } from '../roles.ts';
 import { setCapabilities } from '../tasks/service.ts';
 import {
 	convertSuggestion,
+	countOpenSuggestions,
 	createSuggestion,
 	listOwnSuggestions,
 	listSuggestionsForAdmin,
@@ -60,23 +61,21 @@ test('members suggest; title required, category must exist', async () => {
 	);
 });
 
-test('routing: category admins, uncategorised to all, superadmins everything', async () => {
+test('every admin sees all; the badge counts the own areas plus uncategorised', async () => {
 	await createSuggestion(db, kim, { title: 'Hecke', categoryId: cat.Garten });
 	await createSuggestion(db, kim, { title: 'Herd', categoryId: cat.Kochen });
 	await createSuggestion(db, kim, { title: 'Irgendwas' });
 
-	assert.deepEqual(titles(await listSuggestionsForAdmin(db, garden)), ['Hecke', 'Irgendwas']);
-	assert.deepEqual(titles(await listSuggestionsForAdmin(db, kitchen)), ['Herd', 'Irgendwas']);
+	assert.equal((await listSuggestionsForAdmin(db, garden)).length, 3);
 	assert.equal((await listSuggestionsForAdmin(db, superadmin)).length, 3);
 	await assert.rejects(listSuggestionsForAdmin(db, kim), { code: 'forbidden' });
+	assert.equal(await countOpenSuggestions(db, garden), 2);
+	assert.equal(await countOpenSuggestions(db, kitchen), 2);
+	assert.equal(await countOpenSuggestions(db, superadmin), 3);
 });
 
-test('convert creates the task and links it; out of scope is not found', async () => {
+test('convert creates the task and links it', async () => {
 	const id = await createSuggestion(db, kim, { title: 'Herd', categoryId: cat.Kochen });
-	await assert.rejects(convertSuggestion(db, garden, id, taskInput()), {
-		code: 'suggestion_not_found'
-	});
-
 	const taskId = await convertSuggestion(db, kitchen, id, taskInput({ categoryIds: [cat.Kochen] }));
 	const [own] = await listOwnSuggestions(db, kim);
 	assert.equal(own.status, 'converted');
@@ -91,13 +90,11 @@ test('convert creates the task and links it; out of scope is not found', async (
 	);
 });
 
-test('a task the admin may not create leaves the suggestion open', async () => {
+test('an invalid task leaves the suggestion open', async () => {
 	const id = await createSuggestion(db, kim, { title: 'Irgendwas' });
 	await assert.rejects(
-		convertSuggestion(db, garden, id, taskInput({ categoryIds: [cat.Kochen] })),
-		{
-			code: 'forbidden'
-		}
+		convertSuggestion(db, garden, id, taskInput({ categoryIds: [crypto.randomUUID()] })),
+		(e) => e instanceof ValidationError && e.fields.categoryIds === 'category_not_found'
 	);
 	assert.equal((await listOwnSuggestions(db, kim))[0].status, 'open');
 	assert.equal((await db.select().from(task)).length, 0);

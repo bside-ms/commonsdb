@@ -156,15 +156,24 @@ on the start page). Tested in core (integration, PGlite) and end to end
 **Decided:**
 
 - Roles stay `member | admin | superadmin`. `admin` is the coarse gate
-  (hooks, nav); `capabilities (user_id, category_id)` scopes which tasks
-  an admin manages. Superadmins need no capabilities. Category is the
-  only scope key for now.
+  (hooks, nav). ~~`capabilities` scope which tasks an admin manages~~:
+  superseded by "Admins see everything" below.
+- **Admins see everything** (decided 2026-12-04): every admin sees and
+  edits every task, series, suggestion, guest code and confirmation;
+  superadmin-only pages stay superadmin-only. `capabilities (user_id,
+category_id)` now only mark responsibility ("Zuständigkeiten"): lists
+  open on "Meine Bereiche" with a switch to "Alle Bereiche" (task list,
+  confirmations, inbox), and nav badges and the waiting banner count the
+  own areas. An admin without capabilities, and every superadmin, is
+  responsible for everything, so badges count everything for them (narrow
+  later if that's too much). Core: `manageableCategories` (may: all for
+  admins) vs. `responsibleCategories` (focus) in `tasks/policy.ts`.
+  Later: email notifications go to the responsible admins only.
 - **Tasks in several categories** (decided 2026-11-30, replaces the
   implicit 1:1 from slice 2): tasks and series have one to three
-  categories (`task_category`, `task_series_category`, ordered). Every
-  admin of any of them manages the task: sees it, edits it, confirms its
-  shifts. Saving needs at least one category the actor manages; the
-  others may be anyone's. Occurrences copy their series' categories.
+  categories (`task_category`, `task_series_category`, ordered). The
+  admins responsible for any of them have the task up front (see "Admins
+  see everything"). Occurrences copy their series' categories.
   Suggestions keep a single optional category (the member's guess).
 - **Admin task list** (prototype 2026-10): tabs by state, computed in core
   (`adminTaskState`: open, taken, waiting, done, expired; deleted stays a

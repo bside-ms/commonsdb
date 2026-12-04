@@ -54,6 +54,7 @@ export const adminTasks = query(
 		superCategoryIds: v.optional(v.array(v.string())),
 		categoryIds: v.optional(v.array(v.string())),
 		onlyOnce: v.optional(v.boolean()),
+		mine: v.optional(v.boolean()),
 		deleted: v.optional(v.boolean())
 	}),
 	async (filter) => {

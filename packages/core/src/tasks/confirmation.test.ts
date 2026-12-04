@@ -4,7 +4,12 @@ import { createTestDb, insertCategories, insertUser } from '@commonsdb/db/testin
 import { DomainError, ValidationError } from '../errors.ts';
 import { getOwnAccount } from '../ledger/service.ts';
 import type { Actor } from '../roles.ts';
-import { confirmShift, listConfirmations, sendBackShift } from './confirmation.ts';
+import {
+	confirmShift,
+	countConfirmations,
+	listConfirmations,
+	sendBackShift
+} from './confirmation.ts';
 import {
 	createTask,
 	deleteTask,
@@ -63,20 +68,22 @@ async function reported(who: Actor = kim, over: Record<string, unknown> = {}) {
 }
 
 describe('listConfirmations', () => {
-	test('reported shifts in the admin’s categories, oldest first', async () => {
+	test('every admin sees all, oldest first; "mine" and the count go by own areas', async () => {
 		const a = await reported();
 		const b = await reported(kim, { title: 'Rasen mähen' });
 		await reported(kim, { categoryIds: [cat.Kochen] });
 
-		const list = await listConfirmations(db, admin);
+		const list = await listConfirmations(db, admin, { mine: true });
 		assert.deepEqual(
 			list.map((i) => i.shiftId),
 			[a.shiftId, b.shiftId]
 		);
 		assert.equal(list[0].assigneeName, 'Kim');
 		assert.equal(list[0].reportNote, 'fertig');
+		assert.equal((await listConfirmations(db, admin)).length, 3);
 		assert.equal((await listConfirmations(db, sa)).length, 3);
-		assert.equal((await listConfirmations(db, otherAdmin)).length, 0);
+		assert.equal(await countConfirmations(db, admin), 2);
+		assert.equal(await countConfirmations(db, sa), 3);
 	});
 
 	test('keeps soft-deleted tasks', async () => {
@@ -110,11 +117,12 @@ describe('confirmShift', () => {
 		assert.equal((await getOwnAccount(db, kim)).balanceTenths, 15);
 	});
 
-	test('outside the admin’s categories: forbidden', async () => {
+	test('any admin may confirm, also outside their areas; members may not', async () => {
 		const { shiftId } = await reported();
-		assert.deepEqual(await codeOf(() => confirmShift(db, otherAdmin, shiftId, { hours: '1' })), {
+		assert.deepEqual(await codeOf(() => confirmShift(db, kim, shiftId, { hours: '1' })), {
 			code: 'forbidden'
 		});
+		await confirmShift(db, otherAdmin, shiftId, { hours: '1' });
 	});
 
 	test('admins can’t confirm their own shift, superadmins can', async () => {

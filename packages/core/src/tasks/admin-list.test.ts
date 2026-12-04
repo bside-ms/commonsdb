@@ -132,13 +132,15 @@ describe('admin task list', () => {
 		assert.equal((await titles({ categoryIds: ['nope'] })).length, 4);
 	});
 
-	test('admins only see their categories', async () => {
+	test('every admin sees everything; "mine" narrows to the own areas', async () => {
 		await make('Garten', { categoryIds: [cat.Garten] });
 		await make('Putzen');
-		assert.deepEqual(
-			(await list({}, admin)).map((x) => x.title),
-			['Putzen']
-		);
+		const names = async (actor: Actor, f = {}) => (await list(f, actor)).map((x) => x.title).sort();
+		assert.deepEqual(await names(admin), ['Garten', 'Putzen']);
+		assert.deepEqual(await names(admin, { mine: 'on' }), ['Putzen']);
+		// no capabilities: responsible for everything
+		const plain = await insertUser(db, { id: 'plain', role: 'admin' });
+		assert.deepEqual(await names(plain, { mine: 'on' }), ['Garten', 'Putzen']);
 	});
 
 	test('"only once" hides series occurrences', async () => {

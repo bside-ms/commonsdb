@@ -116,11 +116,9 @@ describe('recordGuestWork', () => {
 });
 
 describe('who may record', () => {
-	test('admin of the category yes, of another category no, plain member no', async () => {
+	test('any admin yes, plain member no', async () => {
 		const { taskId } = await setup();
-		await assert.rejects(recordGuestWork(db, kitchenAdmin, { taskId, hours: '1' }), {
-			code: 'forbidden'
-		});
+		await recordGuestWork(db, kitchenAdmin, { taskId, hours: '1' });
 		await assert.rejects(recordGuestWork(db, kim, { taskId, hours: '1' }), { code: 'forbidden' });
 	});
 
@@ -189,17 +187,17 @@ describe('redeemGuestCode', () => {
 // ---- admins -----------------------------------------------------------------
 
 describe('admins', () => {
-	test('assign by hand, also after expiry; needs the category', async () => {
+	test('assign by hand, also after expiry; any admin', async () => {
 		const { taskId } = await setup();
 		await recordGuestWork(db, admin, { taskId, hours: '3' });
 		await db.update(shiftClaim).set({ expiresAt: new Date(Date.now() - 1000) });
 
 		const [claim] = await listGuestClaimsForAdmin(db, admin);
 		assert.equal(claim.state, 'expired');
-		await assert.rejects(assignGuestClaim(db, kitchenAdmin, claim.id, { userId: kim.id }), {
+		await assert.rejects(assignGuestClaim(db, kim, claim.id, { userId: kim.id }), {
 			code: 'forbidden'
 		});
-		await assignGuestClaim(db, admin, claim.id, { userId: kim.id });
+		await assignGuestClaim(db, kitchenAdmin, claim.id, { userId: kim.id });
 		assert.equal(await getOwnBalance(db, kim), 30);
 
 		const [after] = await listGuestClaimsForAdmin(db, admin);
@@ -220,11 +218,11 @@ describe('admins', () => {
 		await redeemGuestCode(db, kim, { code });
 	});
 
-	test('the list only shows the admin’s categories', async () => {
+	test('every admin sees the whole list', async () => {
 		const { taskId } = await setup();
 		await recordGuestWork(db, admin, { taskId, hours: '1' });
 		assert.equal((await listGuestClaimsForAdmin(db, admin)).length, 1);
-		assert.equal((await listGuestClaimsForAdmin(db, kitchenAdmin)).length, 0);
+		assert.equal((await listGuestClaimsForAdmin(db, kitchenAdmin)).length, 1);
 		assert.equal((await listGuestClaimsForAdmin(db, superadmin)).length, 1);
 	});
 });

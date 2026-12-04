@@ -10,7 +10,11 @@ import { DomainError, ValidationError } from '../errors.ts';
 import { isAdmin, type Actor } from '../roles.ts';
 import { parse } from '../validation.ts';
 import { assertUsableImage } from '../tasks/images.ts';
-import { manageableCategories, type CategoryScope } from '../tasks/policy.ts';
+import {
+	manageableCategories,
+	responsibleCategories,
+	type CategoryScope
+} from '../tasks/policy.ts';
 import { createTask } from '../tasks/service.ts';
 import { RejectSuggestionInput, SuggestionInput } from './schema.ts';
 
@@ -112,9 +116,10 @@ export async function listSuggestionsForAdmin(
 		.orderBy(status === 'open' ? suggestion.createdAt : desc(suggestion.handledAt));
 }
 
+/** Open suggestions in the admin's own areas, plus uncategorised ones (nav badge). */
 export async function countOpenSuggestions(db: Db, actor: Actor): Promise<number> {
 	if (!isAdmin(actor)) return 0;
-	const scope = await manageableCategories(db, actor);
+	const scope = await responsibleCategories(db, actor);
 	const [row] = await db
 		.select({ n: count() })
 		.from(suggestion)

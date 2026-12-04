@@ -176,16 +176,18 @@ describe('reading', () => {
 // ---- marking tasks ----------------------------------------------------------
 
 describe('markTaskForAction', () => {
-	test('needs the task category; unmarking too', async () => {
+	test('any admin, not members; unmarking too', async () => {
 		const actionId = await createAction(db, admin, actionInput());
 		const garden = await createTask(db, admin, taskInput());
 		const cooking = await createTask(db, superadmin, taskInput({ categoryIds: [cat.Kochen] }));
 
 		await markTaskForAction(db, admin, garden, actionId);
-		await assert.rejects(markTaskForAction(db, admin, cooking, actionId), { code: 'forbidden' });
+		// every admin may mark any task (ROADMAP, "Admins see everything")
+		await markTaskForAction(db, admin, cooking, actionId);
 		await assert.rejects(markTaskForAction(db, kim, garden, null), { code: 'forbidden' });
 
 		await markTaskForAction(db, admin, garden, null);
+		await markTaskForAction(db, admin, cooking, null);
 		assert.deepEqual(await listTasksForAction(db, admin, actionId), []);
 	});
 
