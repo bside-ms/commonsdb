@@ -527,6 +527,94 @@ function collapse(items: MemberTaskListItem[]): MemberTaskListItem[] {
 	return out;
 }
 
+/** A shift the member holds, for the start page. */
+export type OwnShift = ShiftTimes & {
+	shiftId: string;
+	status: 'taken' | 'reported';
+	hoursTenths: number;
+	task: Pick<TaskListItem, 'id' | 'title' | 'place' | 'whenKind' | 'startsOn' | 'endsOn'>;
+	/** The task's day (or range) is over: "Hast du es geschafft?" */
+	over: boolean;
+	/** An admin sent the report back; the reason is in the shift and the inbox. */
+	sentBack: boolean;
+	reportedAt: Date | null;
+};
+
+/**
+ * The member's taken and reported shifts, soonest first: what the start
+ * page shows as "Deine Aufgaben". Reported ones' hours are the Repros
+ * waiting for confirmation.
+ */
+export async function listOwnShifts(
+	db: Db,
+	actor: Actor,
+	{ today = localToday() }: MemberListOptions = {}
+): Promise<OwnShift[]> {
+	const rows = await db
+		.select({
+			shiftId: shift.id,
+			status: shift.status,
+			hoursTenths: shift.hoursTenths,
+			startsTime: shift.startsTime,
+			endsTime: shift.endsTime,
+			endsNextDay: shift.endsNextDay,
+			reportedAt: shift.reportedAt,
+			sendBackNote: shift.sendBackNote,
+			id: task.id,
+			title: task.title,
+			place: task.place,
+			whenKind: task.whenKind,
+			startsOn: task.startsOn,
+			endsOn: task.endsOn
+		})
+		.from(shift)
+		.innerJoin(task, eq(task.id, shift.taskId))
+		.where(
+			and(
+				eq(shift.assigneeId, actor.id),
+				inArray(shift.status, ['taken', 'reported']),
+				isNull(task.deletedAt)
+			)
+		)
+		.orderBy(asc(task.startsOn), asc(shift.startsTime), asc(task.title));
+	return rows.map((r) => ({
+		shiftId: r.shiftId,
+		status: r.status as 'taken' | 'reported',
+		hoursTenths: r.hoursTenths,
+		...timesOf({ ...r, startsTime: hhmm(r.startsTime), endsTime: hhmm(r.endsTime) }),
+		task: {
+			id: r.id,
+			title: r.title,
+			place: r.place,
+			whenKind: r.whenKind,
+			startsOn: r.startsOn,
+			endsOn: r.endsOn
+		},
+		over: (r.endsOn ?? r.startsOn) < today,
+		sentBack: r.status === 'taken' && r.sendBackNote !== null,
+		reportedAt: r.reportedAt
+	}));
+}
+
+/** Free places a member could take now (start page, when they hold nothing). */
+export async function countFreePlaces(
+	db: Db,
+	{ today = localToday() }: MemberListOptions = {}
+): Promise<number> {
+	const [r] = await db
+		.select({ n: sql<number>`count(*)::int` })
+		.from(shift)
+		.innerJoin(task, eq(task.id, shift.taskId))
+		.where(
+			and(
+				eq(shift.status, 'open'),
+				isNull(task.deletedAt),
+				sql`coalesce(${task.endsOn}, ${task.startsOn}) >= ${today}`
+			)
+		);
+	return r?.n ?? 0;
+}
+
 /**
  * A member may open any live task with a free shift, or one where they
  * hold (or held) a shift.

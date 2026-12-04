@@ -6,7 +6,9 @@
 import { form, query } from '$app/server';
 import * as v from 'valibot';
 import {
+	countFreePlaces,
 	getTaskForMember,
+	listOwnShifts,
 	listCategories,
 	listTasksForMember,
 	releaseShift,
@@ -42,12 +44,16 @@ export const memberTasks = query(
 	}
 );
 
-/** Only the tasks the member has taken (start page). */
-export const myTasks = query(async () => {
+/** The member's taken and reported shifts (start page). */
+export const ownShifts = query(async () => {
 	const actor = requireActor();
-	await topUpSeries();
-	const tasks = await listTasksForMember(db, actor).catch(toHttpError);
-	return tasks.filter((t) => t.shifts.mine !== null);
+	return listOwnShifts(db, actor).catch(toHttpError);
+});
+
+/** Free places overall, for the start page when the member holds nothing. */
+export const freePlaces = query(async () => {
+	requireActor();
+	return countFreePlaces(db);
 });
 
 export const memberTask = query(Id, async (id) => {

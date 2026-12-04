@@ -743,10 +743,13 @@ person, "only once"), admin nav order and confirmation badge.
    toggles first, areas and categories (several at once) behind "Mehr
    Filter"; one list. Members no longer see tasks that are over unless
    they hold a shift there (expired ones stay in the admin list).
-3. **Start page.** Own tasks as boxes with Erledigt melden / Abgeben;
-   reported shifts as "Warten auf Bestätigung"; pending repros under the
-   balance (see below); empty state with "Spontan Zeit?" →
-   `/tasks?now=1`.
+3. ~~**Start page.**~~ Done: own shifts as boxes with Erledigt melden /
+   Abgeben / Details ("Hab ich nicht geschafft" when the date is over, a
+   hint when an admin sent the report back); reported shifts as "Wartet
+   auf Bestätigung"; pending repros under the balance; empty state with
+   free places and "Spontan Zeit?" → `/tasks?now=1`. "Bald verfügbar"
+   is gone (the nav has those areas). Reporting from the start page sends
+   no note; the task page has the field.
 
 **Needs a decision first:** thank-you card, "Feedback zur App" (both
 below), and sharing a task (public task URL).
@@ -794,8 +797,6 @@ when the design side stabilises.
   later if needed); only empty super categories can be deleted. Open:
   ordering by drag, and creating a category right from the task form
   (prototype) — superadmins only, if wanted.
-- Start page: pending repros. Prototype shows "N Repros warten noch auf Bestätigung" under the saldo. Needs a core
-  query (sum of reported, unconfirmed shifts) — cheap, next to getOwnBalance.
 - Start page: thank-you card. Shown once after a confirmation with a thanks note, dismissible. Needs a per-member "seen"
   marker on the ledger entry. Small slice; decide whether "dismissed" is per entry or per day.
 - "Feedback zur App". Prototype has it on Start and globally. Could reuse suggestions with a fixed category, or messages

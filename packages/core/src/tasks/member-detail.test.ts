@@ -3,7 +3,15 @@ import { after, beforeEach, test } from 'node:test';
 import { createTestDb, insertCategories, insertUser } from '@commonsdb/db/testing';
 import type { Actor } from '../roles.ts';
 import { createSeries, getSeriesForAdmin } from './series/service.ts';
-import { createTask, getTaskForMember, listTasksForMember, takeShift } from './service.ts';
+import {
+	countFreePlaces,
+	createTask,
+	getTaskForMember,
+	listOwnShifts,
+	listTasksForMember,
+	reportShift,
+	takeShift
+} from './service.ts';
 
 const t = await createTestDb();
 const { db } = t;
@@ -114,4 +122,31 @@ test('tasks that are over leave the member list, unless the member holds a shift
 		(await listTasksForMember(db, who, {}, { today })).map((x) => x.title).sort();
 	assert.deepEqual(await titles(lou), ['Heute']);
 	assert.deepEqual(await titles(kim), ['Gestern, meins', 'Heute']);
+});
+
+test('own shifts for the start page, and free places', async () => {
+	const mk = (title: string, startsOn: string, shifts = [{ hours: '2' }]) =>
+		createTask(db, sa, { title, categoryIds: [cat.Reinigung], whenKind: 'date', startsOn, shifts });
+	const a = await mk('Später', '2026-12-20');
+	const b = await mk('Vorbei', '2026-12-06');
+	const c = await mk('Gemeldet', '2026-12-08', [{ hours: '1,5' }, { hours: '1' }]);
+	await mk('Alt und frei', '2026-12-01');
+	const first = async (id: string) =>
+		(await getTaskForMember(db, kim, id, { today: '2026-12-01' })).shifts[0].id;
+	await takeShift(db, kim, await first(a));
+	await takeShift(db, kim, await first(b));
+	await takeShift(db, kim, await first(c));
+	await reportShift(db, kim, await first(c), {});
+
+	const own = await listOwnShifts(db, kim, { today });
+	assert.deepEqual(
+		own.map((s) => [s.task.title, s.status, s.over, s.hoursTenths]),
+		[
+			['Vorbei', 'taken', true, 20],
+			['Gemeldet', 'reported', false, 15],
+			['Später', 'taken', false, 20]
+		]
+	);
+	// only c's second shift is free and not over ("Alt und frei" is over)
+	assert.equal(await countFreePlaces(db, { today }), 1);
 });
