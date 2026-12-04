@@ -19,8 +19,6 @@ import { topUpSeries } from '#lib/server/series.ts';
 import { requireActor, toFormIssues, toHttpError } from '#lib/server/guards.ts';
 
 const Id = v.pipe(v.string(), v.uuid());
-/** Ids straight from the URL: anything that isn't a uuid means "no filter". */
-const idOrNothing = (x: string | undefined) => (v.is(Id, x) ? x : undefined);
 
 export const taskCategories = query(async () => {
 	requireActor();
@@ -30,20 +28,17 @@ export const taskCategories = query(async () => {
 export const memberTasks = query(
 	v.object({
 		q: v.optional(v.string()),
-		superCategoryId: v.optional(v.string()),
-		categoryId: v.optional(v.string()),
+		superCategoryIds: v.optional(v.array(v.string())),
+		categoryIds: v.optional(v.array(v.string())),
 		urgent: v.optional(v.boolean()),
 		now: v.optional(v.boolean()),
 		together: v.optional(v.boolean())
 	}),
-	async ({ superCategoryId, categoryId, ...filter }) => {
+	async (filter) => {
 		const actor = requireActor();
 		await topUpSeries();
-		return listTasksForMember(db, actor, {
-			...filter,
-			superCategoryId: idOrNothing(superCategoryId),
-			categoryId: idOrNothing(categoryId)
-		}).catch(toHttpError);
+		// straight from the URL: core drops ids that aren't uuids
+		return listTasksForMember(db, actor, filter, { collapseSeries: true }).catch(toHttpError);
 	}
 );
 

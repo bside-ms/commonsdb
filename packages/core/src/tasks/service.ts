@@ -49,7 +49,6 @@ import {
 	taskCategoryIds,
 	taskInCategories,
 	taskInSuperCategories,
-	taskInSuperCategory,
 	type CategoryRef
 } from './categories.ts';
 import {
@@ -453,8 +452,11 @@ export type MemberListOptions = {
 	today?: string;
 };
 
+/** In the member list, a series shows once: its first date, plus how many more match. */
+export type MemberTaskListItem = TaskListItem & { moreDates: number };
+
 /**
- * What a member sees: live tasks with a free shift, plus tasks where they
+ * What a member sees: live tasks with a free shift that aren't over yet, plus tasks where they
  * hold a shift until it's confirmed (then it lives on the account screen).
  * Urgent first, then by date.
  */
@@ -462,22 +464,30 @@ export async function listTasksForMember(
 	db: Db,
 	actor: Actor,
 	filter: TaskFilter = {},
-	{ today = localToday() }: MemberListOptions = {}
-): Promise<TaskListItem[]> {
+	{
+		today = localToday(),
+		collapseSeries = false
+	}: MemberListOptions & { collapseSeries?: boolean } = {}
+): Promise<MemberTaskListItem[]> {
 	const f = parse(TaskFilter, filter);
+	const own = hasShift(
+		db,
+		and(eq(shift.assigneeId, actor.id), inArray(shift.status, ['taken', 'reported']))!
+	);
 	const where: SQL[] = [
 		isNull(task.deletedAt),
 		or(
-			hasShift(db, eq(shift.status, 'open')),
-			hasShift(
-				db,
-				and(eq(shift.assigneeId, actor.id), inArray(shift.status, ['taken', 'reported']))!
-			)
+			// open and not over yet (expired tasks stay with the admins)
+			and(
+				hasShift(db, eq(shift.status, 'open')),
+				sql`coalesce(${task.endsOn}, ${task.startsOn}) >= ${today}`
+			),
+			own
 		)!
 	];
-	if (f.q) where.push(ilike(task.title, contains(f.q)));
-	if (f.categoryId) where.push(taskInCategories(db, [f.categoryId]));
-	if (f.superCategoryId) where.push(taskInSuperCategory(db, f.superCategoryId));
+	if (f.q) where.push(or(ilike(task.title, contains(f.q)), ilike(task.place, contains(f.q)))!);
+	if (f.superCategoryIds.length) where.push(taskInSuperCategories(db, f.superCategoryIds));
+	if (f.categoryIds.length) where.push(taskInCategories(db, f.categoryIds));
 	if (f.urgent) where.push(eq(task.urgent, true));
 	if (f.actionId) where.push(eq(task.actionId, f.actionId));
 
@@ -489,12 +499,32 @@ export async function listTasksForMember(
 
 	const ids = rows.map((r) => r.id);
 	const [shifts, categories] = await Promise.all([loadShifts(db, ids), categoriesOfTasks(db, ids)]);
-	return rows
+	const items = rows
 		.map((r) => ({
 			...baseItem(r, categories),
-			shifts: summarize(r, shifts.get(r.id) ?? [], actor, today)
+			shifts: summarize(r, shifts.get(r.id) ?? [], actor, today),
+			moreDates: 0
 		}))
 		.filter((t) => (!f.now || t.shifts.doableNow) && (!f.together || t.shifts.together));
+	return collapseSeries ? collapse(items) : items;
+}
+
+/**
+ * One item per series: the first in list order (urgent first, then by
+ * date), counting the others as `moreDates`. One-off tasks pass through.
+ */
+function collapse(items: MemberTaskListItem[]): MemberTaskListItem[] {
+	const first = new Map<string, MemberTaskListItem>();
+	const out: MemberTaskListItem[] = [];
+	for (const item of items) {
+		if (!item.seriesId) out.push(item);
+		else if (first.has(item.seriesId)) first.get(item.seriesId)!.moreDates++;
+		else {
+			first.set(item.seriesId, item);
+			out.push(item);
+		}
+	}
+	return out;
 }
 
 /**

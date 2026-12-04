@@ -738,10 +738,11 @@ person, "only once"), admin nav order and confirmation badge.
    before shifts; one form per shift (take, or report/give back on your
    own); "Schon dabei"; "Weitere Termine" (next 6 dates, take the first
    free shift of a date). Sharing a task stays open (see below).
-2. **Task list.** Card grid; one card per series with "und N weitere
-   Termine"; badges Heute machbar / Dringend / Gemeinsam / Rhythmus;
-   toggles first, areas and categories (multi-select) behind "Mehr
-   Filter"; one list, no "Meine / Offen" split.
+2. ~~**Task list.**~~ Done: card grid; a series once with "und N weitere
+   Termine"; badges Heute machbar / Dringend / Gemeinsam / Serie;
+   toggles first, areas and categories (several at once) behind "Mehr
+   Filter"; one list. Members no longer see tasks that are over unless
+   they hold a shift there (expired ones stay in the admin list).
 3. **Start page.** Own tasks as boxes with Erledigt melden / Abgeben;
    reported shifts as "Warten auf Bestätigung"; pending repros under the
    balance (see below); empty state with "Spontan Zeit?" →

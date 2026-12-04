@@ -23,6 +23,8 @@ import {
 import { shift } from '@commonsdb/db/schema';
 import { eq } from 'drizzle-orm';
 
+/** Member lists hide tasks that are over; pin the day before all test dates. */
+const LIST_DAY = '2026-11-01';
 const t = await createTestDb();
 const { db } = t;
 after(() => t.close());
@@ -201,11 +203,11 @@ describe('duplicate, delete, restore', () => {
 	test('deleted tasks leave the member list and the active admin list, and come back', async () => {
 		const id = await createTask(db, admin, input());
 		await deleteTask(db, admin, id);
-		assert.equal((await listTasksForMember(db, kim)).length, 0);
+		assert.equal((await listTasksForMember(db, kim, {}, { today: LIST_DAY })).length, 0);
 		assert.equal((await listTasksForAdmin(db, admin)).length, 0);
 		assert.equal((await listTasksForAdmin(db, admin, { deleted: true })).length, 1);
 		await restoreTask(db, admin, id);
-		assert.equal((await listTasksForMember(db, kim)).length, 1);
+		assert.equal((await listTasksForMember(db, kim, {}, { today: LIST_DAY })).length, 1);
 	});
 
 	test('only in managed categories', async () => {
@@ -222,9 +224,9 @@ describe('takeShift', () => {
 		const id = await createTask(db, admin, input());
 		await takeShift(db, kim, (await shiftOf(id)).id);
 
-		const [mine] = await listTasksForMember(db, kim);
+		const [mine] = await listTasksForMember(db, kim, {}, { today: LIST_DAY });
 		assert.equal(mine.shifts.mine?.status, 'taken');
-		assert.deepEqual(await listTasksForMember(db, lu), []);
+		assert.deepEqual(await listTasksForMember(db, lu, {}, { today: LIST_DAY }), []);
 		assert.deepEqual(await codeOf(() => getTaskForMember(db, lu, id)), {
 			code: 'task_not_found'
 		});
@@ -259,7 +261,7 @@ describe('releaseShift', () => {
 		await takeShift(db, kim, shiftId);
 		await releaseShift(db, kim, shiftId);
 		assert.equal((await shiftOf(id)).status, 'open');
-		assert.equal((await listTasksForMember(db, lu)).length, 1);
+		assert.equal((await listTasksForMember(db, lu, {}, { today: LIST_DAY })).length, 1);
 	});
 
 	test('by another member: forbidden; by an admin of the category: fine', async () => {
@@ -291,12 +293,13 @@ describe('listTasksForMember', () => {
 		await createTask(db, admin, input({ title: 'Eilig', startsOn: '2026-12-24', urgent: true }));
 		await createTask(db, superadmin, input({ title: 'Suppe', categoryIds: [cat.Kochen] }));
 
-		const titles = async (f = {}) => (await listTasksForMember(db, kim, f)).map((x) => x.title);
+		const titles = async (f = {}) =>
+			(await listTasksForMember(db, kim, f, { today: LIST_DAY })).map((x) => x.title);
 		assert.deepEqual(await titles(), ['Eilig', 'Früher', 'Suppe', 'Später']);
 		assert.deepEqual(await titles({ q: 'üh' }), ['Früher']);
 		assert.deepEqual(await titles({ q: '%' }), [], '% is matched literally');
-		assert.deepEqual(await titles({ categoryId: cat.Kochen }), ['Suppe']);
-		assert.deepEqual(await titles({ superCategoryId: sup['Haus & Hof'] }), [
+		assert.deepEqual(await titles({ categoryIds: cat.Kochen }), ['Suppe']);
+		assert.deepEqual(await titles({ superCategoryIds: sup['Haus & Hof'] }), [
 			'Eilig',
 			'Früher',
 			'Später'
@@ -308,10 +311,10 @@ describe('listTasksForMember', () => {
 		const s = await shiftOf(id);
 		await takeShift(db, kim, s.id);
 		await reportShift(db, kim, s.id, {});
-		assert.equal((await listTasksForMember(db, kim)).length, 1);
+		assert.equal((await listTasksForMember(db, kim, {}, { today: LIST_DAY })).length, 1);
 
 		await db.update(shift).set({ status: 'confirmed' }).where(eq(shift.id, s.id));
-		assert.equal((await listTasksForMember(db, kim)).length, 0);
+		assert.equal((await listTasksForMember(db, kim, {}, { today: LIST_DAY })).length, 0);
 		// still reachable for the account screen's link
 		assert.equal((await getTaskForMember(db, kim, id)).shifts[0].status, 'confirmed');
 	});
@@ -612,7 +615,7 @@ describe('taking one of several shifts', () => {
 		const [a] = await shiftsOf(id);
 		await takeShift(db, kim, a.id);
 
-		const [forLu] = await listTasksForMember(db, lu);
+		const [forLu] = await listTasksForMember(db, lu, {}, { today: LIST_DAY });
 		assert.equal(forLu.shifts.total, 3);
 		assert.equal(forLu.shifts.free, 2);
 		assert.equal(forLu.shifts.mine, null);
@@ -627,7 +630,7 @@ describe('taking one of several shifts', () => {
 			]
 		);
 
-		const [forKim] = await listTasksForMember(db, kim);
+		const [forKim] = await listTasksForMember(db, kim, {}, { today: LIST_DAY });
 		assert.deepEqual(forKim.shifts.mine, { id: a.id, status: 'taken', hoursTenths: 20 });
 	});
 
@@ -639,18 +642,18 @@ describe('taking one of several shifts', () => {
 		await takeShift(db, lu, b.id);
 		await takeShift(db, ana, c.id);
 		const ben = await insertUser(db, { id: 'ben', name: 'Ben' });
-		assert.deepEqual(await listTasksForMember(db, ben), []);
+		assert.deepEqual(await listTasksForMember(db, ben, {}, { today: LIST_DAY }), []);
 		assert.deepEqual(await codeOf(() => getTaskForMember(db, ben, id)), {
 			code: 'task_not_found'
 		});
-		assert.equal((await listTasksForMember(db, lu)).length, 1);
+		assert.equal((await listTasksForMember(db, lu, {}, { today: LIST_DAY })).length, 1);
 	});
 });
 
 describe('member filters', () => {
 	test('summary: parallel slots, together, hours range', async () => {
 		await createTask(db, admin, threeShifts());
-		const [t] = await listTasksForMember(db, kim);
+		const [t] = await listTasksForMember(db, kim, {}, { today: LIST_DAY });
 		assert.equal(t.shifts.parallel, 2);
 		assert.equal(t.shifts.together, true);
 		assert.deepEqual(t.shifts.hoursTenths, { min: 15, max: 40 });

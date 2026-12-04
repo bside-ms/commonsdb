@@ -173,10 +173,24 @@ export function pathTo(input: Record<string, unknown>, key: string) {
 	];
 }
 
+const idList = v.pipe(
+	v.optional(v.union([v.string(), v.array(v.string())]), []),
+	v.transform((x) => (Array.isArray(x) ? x : [x])),
+	// unknown or malformed ids just don't filter (they come from URLs)
+	v.transform((ids) => ids.filter((id) => v.is(v.pipe(v.string(), v.uuid()), id))),
+	v.maxLength(50)
+);
+
+/**
+ * Member task list. Areas and categories combine like the admin chips:
+ * one of the task's categories in a picked area, and (if categories are
+ * picked) one of them a picked category.
+ */
 export const TaskFilter = v.object({
+	/** Title or place. */
 	q: v.pipe(v.optional(v.string(), ''), v.trim(), v.maxLength(100)),
-	superCategoryId: v.optional(v.pipe(v.string(), v.uuid())),
-	categoryId: v.optional(v.pipe(v.string(), v.uuid())),
+	superCategoryIds: idList,
+	categoryIds: idList,
 	/** Only urgent tasks. They always come first anyway. */
 	urgent: checkbox(),
 	/** Doable now: a free shift and the task is on today. */
@@ -187,14 +201,6 @@ export const TaskFilter = v.object({
 	actionId: v.optional(v.pipe(v.string(), v.uuid()))
 });
 export type TaskFilter = v.InferInput<typeof TaskFilter>;
-
-const idList = v.pipe(
-	v.optional(v.union([v.string(), v.array(v.string())]), []),
-	v.transform((x) => (Array.isArray(x) ? x : [x])),
-	// unknown or malformed ids just don't filter (they come from URLs)
-	v.transform((ids) => ids.filter((id) => v.is(v.pipe(v.string(), v.uuid()), id))),
-	v.maxLength(50)
-);
 
 /**
  * Admin task list. Areas and categories combine like the prototype's

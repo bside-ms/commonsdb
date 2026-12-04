@@ -25,6 +25,8 @@ import {
 	updateTask
 } from './service.ts';
 
+/** Member lists hide tasks that are over; pin the day before all test dates. */
+const LIST_DAY = '2026-11-01';
 const t = await createTestDb();
 const { db } = t;
 after(() => t.close());
@@ -75,7 +77,7 @@ describe('a task in several categories', () => {
 			input({ categoryIds: [cat.Aufbau, cat.Reinigung, cat.Aufbau] })
 		);
 		assert.deepEqual((await getTaskForAdmin(db, sa, id)).categoryIds, [cat.Aufbau, cat.Reinigung]);
-		const [item] = await listTasksForMember(db, kim);
+		const [item] = await listTasksForMember(db, kim, {}, { today: LIST_DAY });
 		assert.deepEqual(
 			item.categories.map((c) => c.name),
 			['Aufbau', 'Reinigung']
@@ -148,12 +150,12 @@ describe('a task in several categories', () => {
 
 	test('filters match any of the categories', async () => {
 		await createTask(db, sa, input());
-		const titles = async (f: Record<string, string>) =>
-			(await listTasksForMember(db, kim, f)).map((x) => x.title);
-		assert.equal((await titles({ categoryId: cat.Aufbau })).length, 1);
-		assert.equal((await titles({ categoryId: cat.Reinigung })).length, 1);
-		assert.equal((await titles({ superCategoryId: sup.Veranstaltungen })).length, 1);
-		assert.equal((await titles({ categoryId: cat.Kochen })).length, 0);
+		const titles = async (f: Record<string, string | string[]>) =>
+			(await listTasksForMember(db, kim, f, { today: LIST_DAY })).map((x) => x.title);
+		assert.equal((await titles({ categoryIds: cat.Aufbau })).length, 1);
+		assert.equal((await titles({ categoryIds: cat.Reinigung })).length, 1);
+		assert.equal((await titles({ superCategoryIds: sup.Veranstaltungen })).length, 1);
+		assert.equal((await titles({ categoryIds: cat.Kochen })).length, 0);
 	});
 
 	test('series pass their categories on to occurrences', async () => {
