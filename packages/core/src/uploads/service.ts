@@ -7,7 +7,7 @@
  * Who may see an upload follows from what references it (canViewUpload).
  */
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import type { Db } from '@commonsdb/db';
 import { profile, suggestion, task, taskSeries, upload, uploadFile } from '@commonsdb/db/schema';
 import {
@@ -178,19 +178,25 @@ export async function canViewUpload(db: Db, actor: Actor, id: string): Promise<b
 	});
 	if (!row) return false;
 	if (row.uploadedBy === actor.id) return true;
-	return (await isTaskImage(db, id)) || isHandleableSuggestionImage(db, actor, id);
+	return (await isTaskImage(db, actor, id)) || isHandleableSuggestionImage(db, actor, id);
 }
 
 /**
  * A task or series uses it as its photo. Every member may see those: the
  * task list is open to all of them (also deleted tasks' photos, which only
- * admins can still reach by URL; nothing private in a task photo).
+ * admins can still reach by URL; nothing private in a task photo). A
+ * draft's photo is for admins only until the draft is published
+ * (tasks/drafts.ts); copies share their photo, so a published task using
+ * the same upload still shows it.
  */
-async function isTaskImage(db: Db, id: string): Promise<boolean> {
-	const [hit] = await db
+async function isTaskImage(db: Db, actor: Actor, id: string): Promise<boolean> {
+	const tasks = db
 		.select({ id: task.id })
 		.from(task)
-		.where(eq(task.imageId, id))
+		.where(
+			isAdmin(actor) ? eq(task.imageId, id) : and(eq(task.imageId, id), isNotNull(task.publishedAt))
+		);
+	const [hit] = await tasks
 		.unionAll(db.select({ id: taskSeries.id }).from(taskSeries).where(eq(taskSeries.imageId, id)))
 		.limit(1);
 	return hit !== undefined;

@@ -59,6 +59,7 @@ import {
 import {
 	AdminTaskFilter,
 	ReportInput,
+	TaskDraftInput,
 	TaskFilter,
 	TaskInput,
 	type ShiftData,
@@ -76,6 +77,7 @@ import {
 	type ShiftWindow
 } from './shifts.ts';
 import { isPublishedAction } from '../actions/service.ts';
+import { canUnpublish, draftGaps, liveTask, type DraftGap } from './drafts.ts';
 
 // ---------------------------------------------------------------------------
 // Read models. Services return these shapes, never raw rows, so routes only
@@ -193,7 +195,7 @@ async function seriesDates(
 		.where(
 			and(
 				eq(task.seriesId, seriesId),
-				isNull(task.deletedAt),
+				liveTask,
 				sql`coalesce(${task.endsOn}, ${task.startsOn}) >= ${today}`
 			)
 		)
@@ -233,9 +235,14 @@ export type AdminShift = ShiftTimes & {
 
 export type AdminTaskListItem = Omit<TaskListItem, 'shifts'> & {
 	deleted: boolean;
-	/** The tab it belongs to (shifts.ts). */
+	/** The tab it belongs to (shifts.ts); 'draft' for drafts. */
 	state: AdminTaskState;
 	shifts: AdminShift[];
+	/** "Fehlt noch" (drafts.ts); empty for published tasks. */
+	gaps: DraftGap[];
+	/** Who started it (display name), for drafts from other admins. */
+	createdByName: string | null;
+	updatedAt: Date;
 };
 
 /** TaskData without the date/range narrowing, the shifts and the links. */
@@ -248,6 +255,12 @@ type TaskFields = Omit<TaskData, 'whenKind' | 'endsOn' | 'shifts' | 'links'> & {
 export type AdminTask = TaskFields & {
 	id: string;
 	deleted: boolean;
+	/** Not published yet (drafts.ts). */
+	draft: boolean;
+	/** "Fehlt noch"; empty for published tasks. */
+	gaps: DraftGap[];
+	/** Published, one-off and nobody on it: may go back to drafts. */
+	canUnpublish: boolean;
 	/** The series this task is an occurrence of; null for one-off tasks. */
 	series: { id: string; title: string } | null;
 	shifts: AdminShift[];
@@ -479,7 +492,7 @@ export async function listTasksForMember(
 		and(eq(shift.assigneeId, actor.id), inArray(shift.status, ['taken', 'reported']))!
 	);
 	const where: SQL[] = [
-		isNull(task.deletedAt),
+		liveTask,
 		or(
 			// open and not over yet (expired tasks stay with the admins)
 			and(
@@ -574,11 +587,7 @@ export async function listOwnShifts(
 		.from(shift)
 		.innerJoin(task, eq(task.id, shift.taskId))
 		.where(
-			and(
-				eq(shift.assigneeId, actor.id),
-				inArray(shift.status, ['taken', 'reported']),
-				isNull(task.deletedAt)
-			)
+			and(eq(shift.assigneeId, actor.id), inArray(shift.status, ['taken', 'reported']), liveTask)
 		)
 		.orderBy(asc(task.startsOn), asc(shift.startsTime), asc(task.title));
 	return rows.map((r) => ({
@@ -612,7 +621,7 @@ export async function countFreePlaces(
 		.where(
 			and(
 				eq(shift.status, 'open'),
-				isNull(task.deletedAt),
+				liveTask,
 				sql`coalesce(${task.endsOn}, ${task.startsOn}) >= ${today}`
 			)
 		);
@@ -639,7 +648,7 @@ export async function getTaskForMember(
 			physicalDemands: task.physicalDemands
 		})
 		.from(task)
-		.where(and(eq(task.id, taskId), isNull(task.deletedAt)))
+		.where(and(eq(task.id, taskId), liveTask))
 		.limit(1);
 	if (!r) throw new DomainError('task_not_found');
 
@@ -713,7 +722,8 @@ export async function takeShift(db: Db, actor: Actor, shiftId: string) {
 	});
 	if (other) throw new DomainError('shift_one_per_member');
 
-	const liveTasks = db.select({ id: task.id }).from(task).where(isNull(task.deletedAt));
+	// drafts count as gone: nobody can be on a draft
+	const liveTasks = db.select({ id: task.id }).from(task).where(liveTask);
 	try {
 		const [row] = await db
 			.update(shift)
@@ -820,11 +830,21 @@ export async function listTasksForAdmin(
 	if (f.onlyOnce) where.push(isNull(task.seriesId));
 	if (f.mine) {
 		const own = await responsibleCategories(db, actor);
-		if (own !== 'all') where.push(taskInCategories(db, own));
+		// drafts belong to the whole team: "only mine" leaves them in
+		if (own !== 'all') where.push(or(isNull(task.publishedAt), taskInCategories(db, own))!);
 	}
 
 	const rows = await db
-		.select({ ...listColumns, deletedAt: task.deletedAt })
+		.select({
+			...listColumns,
+			deletedAt: task.deletedAt,
+			publishedAt: task.publishedAt,
+			description: task.description,
+			updatedAt: task.updatedAt,
+			createdByName: sql<
+				string | null
+			>`(select ${profile.displayName} from ${profile} where ${profile.userId} = ${task.createdBy})`
+		})
 		.from(task)
 		.where(and(...where))
 		.orderBy(desc(task.urgent), asc(task.startsOn), asc(task.title));
@@ -834,17 +854,29 @@ export async function listTasksForAdmin(
 
 	return rows.map((r) => {
 		const list = shifts.get(r.id) ?? [];
+		const item = baseItem(r, categories);
 		return {
-			...baseItem(r, categories),
+			...item,
 			deleted: r.deletedAt !== null,
 			state: adminTaskState(r, list, today),
-			shifts: list.map(toAdminShift)
+			shifts: list.map(toAdminShift),
+			gaps:
+				r.publishedAt === null
+					? draftGaps({ ...r, categoryCount: item.categories.length }, today)
+					: [],
+			createdByName: r.createdByName,
+			updatedAt: r.updatedAt
 		};
 	});
 }
 
-/** The full task for the edit form, deleted or not. */
-export async function getTaskForAdmin(db: Db, actor: Actor, taskId: string): Promise<AdminTask> {
+/** The full task for the edit form, deleted or not, draft or not. */
+export async function getTaskForAdmin(
+	db: Db,
+	actor: Actor,
+	taskId: string,
+	{ today = localToday() }: { today?: string } = {}
+): Promise<AdminTask> {
 	const t = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
 		with: { series: { columns: { id: true, title: true } } }
@@ -871,6 +903,10 @@ export async function getTaskForAdmin(db: Db, actor: Actor, taskId: string): Pro
 		startsOn: t.startsOn,
 		endsOn: t.endsOn,
 		deleted: t.deletedAt !== null,
+		draft: t.publishedAt === null,
+		gaps:
+			t.publishedAt === null ? draftGaps({ ...t, categoryCount: categoryIds.length }, today) : [],
+		canUnpublish: t.deletedAt === null && canUnpublish(t, shifts),
 		series: t.series ?? null,
 		shifts: shifts.map(toAdminShift),
 		links: await listLinks(db, { type: 'task', id: taskId })
@@ -900,11 +936,12 @@ async function insertTaskWithShifts(
 	actor: Actor,
 	fields: TaskFields,
 	shifts: Omit<ShiftData, 'id'>[],
-	links: (string | LinkInput)[]
+	links: (string | LinkInput)[],
+	{ draft = false }: { draft?: boolean } = {}
 ): Promise<string> {
 	const [t] = await tx
 		.insert(task)
-		.values({ ...taskColumns(fields), createdBy: actor.id })
+		.values({ ...taskColumns(fields), createdBy: actor.id, publishedAt: draft ? null : new Date() })
 		.returning({ id: task.id });
 	await setTaskCategories(tx, t.id, fields.categoryIds);
 	await tx.insert(shift).values(shifts.map((s, i) => ({ taskId: t.id, ...shiftValues(s, i) })));
@@ -913,6 +950,8 @@ async function insertTaskWithShifts(
 }
 
 export type CreateTaskOptions = {
+	/** Save as a draft: categories may be missing, members don't see it (drafts.ts). */
+	draft?: boolean;
 	/** An upload the actor may use although someone else uploaded it (a suggestion's photo). */
 	keepImageId?: string | null;
 	/** Runs inside the task's transaction, after the insert; throwing rolls the task back. */
@@ -924,21 +963,21 @@ export async function createTask(
 	db: Db,
 	actor: Actor,
 	input: unknown,
-	{ keepImageId = null, within }: CreateTaskOptions = {}
+	{ draft = false, keepImageId = null, within }: CreateTaskOptions = {}
 ): Promise<string> {
-	const data = parse(TaskInput, input);
+	const data = parse(draft ? TaskDraftInput : TaskInput, input);
 	await assertAssignable(db, actor, data.categoryIds);
 	await assertUsableImage(db, actor, data.imageId, keepImageId);
 	// ids only mean something when editing
 	return db.transaction(async (tx) => {
-		const id = await insertTaskWithShifts(tx, actor, data, data.shifts, data.links);
+		const id = await insertTaskWithShifts(tx, actor, data, data.shifts, data.links, { draft });
 		await within?.(tx, id);
 		return id;
 	});
 }
 
 /**
- * Edit a task and its shifts. The actor must manage one of its current
+ * Edit a task (or draft) and its shifts. The actor must manage one of its current
  * categories and one of the new ones (categories.ts). Editing an occurrence of a series marks it as edited.
  * Shifts are matched by id:
  *
@@ -952,12 +991,13 @@ export async function createTask(
  * shift at the same moment waits and then sees the edited shift.
  */
 export async function updateTask(db: Db, actor: Actor, taskId: string, input: unknown) {
-	const data = parse(TaskInput, input);
 	const current = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
-		columns: { imageId: true }
+		columns: { imageId: true, publishedAt: true }
 	});
 	if (!current) throw new DomainError('task_not_found');
+	// a draft stays a draft (and may still lack categories); publishing is publishTask
+	const data = parse(current.publishedAt === null ? TaskDraftInput : TaskInput, input);
 	await assertManagesTask(db, actor, taskId);
 	await assertAssignable(db, actor, data.categoryIds);
 	await assertUsableImage(db, actor, data.imageId, current.imageId);
@@ -1021,12 +1061,19 @@ export async function updateTask(db: Db, actor: Actor, taskId: string, input: un
 	});
 }
 
-/** Copy of a task with the same shift templates, all open. Returns the new id. */
+/**
+ * Copy of a task with the same shift templates, all open. The copy is a
+ * draft: usually its date changes next, and nothing goes online by
+ * accident. Returns the new id.
+ */
 export async function duplicateTask(db: Db, actor: Actor, taskId: string): Promise<string> {
 	const {
 		id: _,
 		deleted: __,
 		series: ___,
+		draft: _draft,
+		gaps: _gaps,
+		canUnpublish: _canUnpublish,
 		shifts,
 		links,
 		...source
@@ -1043,7 +1090,8 @@ export async function duplicateTask(db: Db, actor: Actor, taskId: string): Promi
 				endsNextDay: s.endsNextDay,
 				hoursTenths: s.hoursTenths
 			})),
-			links.map((l) => l.key)
+			links.map((l) => l.key),
+			{ draft: true }
 		)
 	);
 }
@@ -1070,18 +1118,26 @@ export type ActionTaskItem = TaskListItem & {
 	people: { name: string | null; guest: boolean }[];
 	/** Every shift reported or confirmed. */
 	done: boolean;
+	/** Only with `drafts: true` (the admin page). */
+	draft: boolean;
 };
 
 export async function listTasksForAction(
 	db: Db,
 	actor: Actor,
 	actionId: string,
-	{ today = localToday() }: MemberListOptions = {}
+	{ today = localToday(), drafts = false }: MemberListOptions & { drafts?: boolean } = {}
 ): Promise<ActionTaskItem[]> {
 	const rows = await db
-		.select(listColumns)
+		.select({ ...listColumns, publishedAt: task.publishedAt })
 		.from(task)
-		.where(and(eq(task.actionId, actionId), isNull(task.deletedAt)))
+		.where(
+			and(
+				eq(task.actionId, actionId),
+				// the admin page lists marked drafts too; members never see them
+				drafts ? isNull(task.deletedAt) : liveTask
+			)
+		)
 		.orderBy(desc(task.urgent), asc(task.title));
 
 	const ids = rows.map((r) => r.id);
@@ -1095,7 +1151,8 @@ export async function listTasksForAction(
 				.filter((s) => s.status !== 'open')
 				.map((s) => ({ name: s.guest ? s.guestName : s.assigneeName, guest: s.guest })),
 			done:
-				list.length > 0 && list.every((s) => s.status === 'reported' || s.status === 'confirmed')
+				list.length > 0 && list.every((s) => s.status === 'reported' || s.status === 'confirmed'),
+			draft: r.publishedAt === null
 		};
 	});
 }

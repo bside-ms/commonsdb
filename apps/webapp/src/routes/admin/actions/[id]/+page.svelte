@@ -29,10 +29,11 @@
 	type Row = Pick<TaskListItem, 'id' | 'title' | 'whenKind' | 'startsOn' | 'endsOn' | 'categories'>;
 </script>
 
-{#snippet row(task: Row, actionId: string | null, label: string, other = false)}
+{#snippet row(task: Row, actionId: string | null, label: string, other = false, draft = false)}
 	<li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
 		<span class="min-w-0">
 			<a href={resolve('/admin/tasks/[id]', { id: task.id })} class="font-semibold">{task.title}</a>
+			{#if draft}<Badge class="ml-1.5">{m.admin_task_draft_badge()}</Badge>{/if}
 			{#if other}<Badge outline class="ml-1.5">{m.admin_actions_in_other()}</Badge>{/if}
 			<span class="block text-small text-muted">
 				{formatWhen(task)} · {categoryNames(task.categories)}
@@ -66,7 +67,7 @@
 	{:else}
 		<ul class="mt-3 divide-y divide-ink border border-ink bg-paper">
 			{#each item.tasks as task (task.id)}
-				{@render row(task, null, m.admin_actions_unmark())}
+				{@render row(task, null, m.admin_actions_unmark(), false, task.draft)}
 			{/each}
 		</ul>
 	{/if}
@@ -93,7 +94,13 @@
 	{:else}
 		<ul class="mt-3 divide-y divide-ink border border-ink bg-paper">
 			{#each candidates as task (task.id)}
-				{@render row(task, id, m.admin_actions_mark(), task.actionId !== null)}
+				{@render row(
+					task,
+					id,
+					m.admin_actions_mark(),
+					task.actionId !== null,
+					task.state === 'draft'
+				)}
 			{/each}
 		</ul>
 	{/if}

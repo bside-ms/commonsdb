@@ -44,7 +44,7 @@ rewrite. Details and trade-offs in ARCHITECTURE.md.
 │   ├── db/            # Drizzle schema + migrations
 │   ├── auth/          # Better Auth setup
 │   └── richtext/      # TipTap profiles, validation, rendering
-├── docs/              # cross-cutting docs (adapters, ...)
+├── docs/              # cross-cutting docs (adapters, task drafts, ...)
 ├── docker-compose.yml # Postgres (+ optional local Keycloak)
 ├── ARCHITECTURE.md    # conceptual/architectural decisions, living doc
 ├── ROADMAP.md         # order of work, slice by slice

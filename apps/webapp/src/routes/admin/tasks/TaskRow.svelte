@@ -1,5 +1,6 @@
 <!--
-	One task in the admin table (open, done, expired, deleted tabs). Its
+	One task in the admin table (open, done, expired, deleted tabs; drafts
+	have DraftRow, deleted drafts show up here with their badge). Its
 	own component so each row owns its form instances: when a row goes
 	(deleted, restored), its forms go with it.
 -->
@@ -35,6 +36,7 @@
 <tr class="align-top">
 	<td class="px-4 py-3">
 		<a {href} class="font-semibold">{task.title}</a>
+		{#if task.state === 'draft'}<Badge class="ml-1">{m.admin_task_draft_badge()}</Badge>{/if}
 		{#if task.urgent}<Badge tone="attention" class="ml-1">{m.task_urgent()}</Badge>{/if}
 		{#if task.seriesId}<Badge tone="neutral" class="ml-1">⟳ {m.task_series_badge()}</Badge>{/if}
 		{#if task.place}<p class="text-tiny text-muted">{task.place}</p>{/if}

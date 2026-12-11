@@ -27,9 +27,10 @@ const expiry = () => sql`now() + ${`${CLAIM_VALID_MONTHS} months`}::interval`;
 async function canRecordForTask(db: Db, actor: Actor, taskId: string, today: string) {
 	const t = await db.query.task.findFirst({
 		where: eq(task.id, taskId),
-		columns: { deletedAt: true, actionId: true }
+		columns: { deletedAt: true, publishedAt: true, actionId: true }
 	});
-	if (!t || t.deletedAt) throw new DomainError('task_not_found');
+	// a draft counts as not there: nobody works on it yet
+	if (!t || t.deletedAt || !t.publishedAt) throw new DomainError('task_not_found');
 	if (await canManageAny(db, actor, await taskCategoryIds(db, taskId))) return true;
 	return t.actionId !== null && isLeadInWindow(db, actor, t.actionId, today);
 }

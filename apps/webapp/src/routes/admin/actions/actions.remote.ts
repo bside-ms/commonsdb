@@ -32,7 +32,8 @@ export const adminAction = query(Id, async (id) => {
 	return {
 		...item,
 		html: item.description ? toHtml('description', item.description) : '',
-		tasks: await listTasksForAction(db, actor, id)
+		// marked drafts too (badged): admins prepare an Aktion before it's public
+		tasks: await listTasksForAction(db, actor, id, { drafts: true })
 	};
 });
 

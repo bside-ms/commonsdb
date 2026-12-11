@@ -91,6 +91,20 @@ export type ShiftData = v.InferOutput<typeof ShiftInput>;
 export const MAX_SHIFTS = 30;
 
 /**
+ * Up to MAX_CATEGORIES, in the order picked; duplicates dropped. Forms
+ * post them as checkboxes (one value, or several). `min` is 1, except for
+ * drafts, which may have none yet.
+ */
+const categoryIdsField = (min: 0 | 1) =>
+	v.pipe(
+		v.optional(v.union([v.string(), v.array(v.string())]), []),
+		v.transform((x) => [...new Set((Array.isArray(x) ? x : [x]).filter(Boolean))]),
+		v.minLength(min, 'task_category_required'),
+		v.maxLength(MAX_CATEGORIES, 'task_categories_too_many'),
+		v.array(v.pipe(v.string(), v.uuid('category_not_found')))
+	);
+
+/**
  * What a task and a series template share: everything but the when.
  * Spread into TaskInput and SeriesInput (series/schema.ts).
  */
@@ -101,17 +115,7 @@ export const templateFields = {
 		v.nonEmpty('task_title_required'),
 		v.maxLength(120, 'task_title_too_long')
 	),
-	/**
-	 * One to MAX_CATEGORIES, in the order picked; duplicates dropped.
-	 * Forms post them as checkboxes (one value, or several).
-	 */
-	categoryIds: v.pipe(
-		v.optional(v.union([v.string(), v.array(v.string())]), []),
-		v.transform((x) => [...new Set((Array.isArray(x) ? x : [x]).filter(Boolean))]),
-		v.minLength(1, 'task_category_required'),
-		v.maxLength(MAX_CATEGORIES, 'task_categories_too_many'),
-		v.array(v.pipe(v.string(), v.uuid('category_not_found')))
-	),
+	categoryIds: categoryIdsField(1),
 	description: Description,
 	urgent: checkbox(),
 	selfService: checkbox(),
@@ -139,30 +143,43 @@ export const templateFields = {
 	imageAlt: optionalText(200, 'task_image_alt_too_long')
 };
 
-export const TaskInput = v.pipe(
-	v.object({
-		...templateFields,
-		whenKind: v.picklist(WHEN_KINDS, 'task_when_kind_invalid'),
-		startsOn: isoDate('task_starts_on_invalid'),
-		// only read for 'range'; '' from an empty date input is fine for 'date'
-		endsOn: v.optional(v.string(), '')
-	}),
-	v.rawTransform(({ dataset, addIssue, NEVER }) => {
-		const { endsOn, whenKind, ...rest } = dataset.value;
-		if (whenKind === 'date') return { ...rest, whenKind, endsOn: null };
+const taskSchema = (categoryMin: 0 | 1) =>
+	v.pipe(
+		v.object({
+			...templateFields,
+			categoryIds: categoryIdsField(categoryMin),
+			whenKind: v.picklist(WHEN_KINDS, 'task_when_kind_invalid'),
+			startsOn: isoDate('task_starts_on_invalid'),
+			// only read for 'range'; '' from an empty date input is fine for 'date'
+			endsOn: v.optional(v.string(), '')
+		}),
+		v.rawTransform(({ dataset, addIssue, NEVER }) => {
+			const { endsOn, whenKind, ...rest } = dataset.value;
+			if (whenKind === 'date') return { ...rest, whenKind, endsOn: null };
 
-		const end = endsOn.trim();
-		if (!ISO_DATE.test(end) || Number.isNaN(Date.parse(end))) {
-			addIssue({ message: 'task_ends_on_invalid', path: pathTo(dataset.value, 'endsOn') });
-			return NEVER;
-		}
-		if (end < rest.startsOn) {
-			addIssue({ message: 'task_ends_before_start', path: pathTo(dataset.value, 'endsOn') });
-			return NEVER;
-		}
-		return { ...rest, whenKind, endsOn: end };
-	})
-);
+			const end = endsOn.trim();
+			if (!ISO_DATE.test(end) || Number.isNaN(Date.parse(end))) {
+				addIssue({ message: 'task_ends_on_invalid', path: pathTo(dataset.value, 'endsOn') });
+				return NEVER;
+			}
+			if (end < rest.startsOn) {
+				addIssue({ message: 'task_ends_before_start', path: pathTo(dataset.value, 'endsOn') });
+				return NEVER;
+			}
+			return { ...rest, whenKind, endsOn: end };
+		})
+	);
+
+/** A task to publish (or a published one being edited). */
+export const TaskInput = taskSchema(1);
+
+/**
+ * A draft: the same, but categories may still be missing. Everything else
+ * the database needs (title, date, shifts) is required already. What a
+ * draft still lacks before publishing: drafts.ts.
+ */
+export const TaskDraftInput = taskSchema(0);
+
 export type TaskInput = v.InferInput<typeof TaskInput>;
 export type TaskData = v.InferOutput<typeof TaskInput>;
 

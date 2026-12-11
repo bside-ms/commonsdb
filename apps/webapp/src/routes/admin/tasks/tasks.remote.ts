@@ -23,11 +23,15 @@ import {
 	listKnowledgeProviders,
 	listManageableCategories,
 	listTasksForAdmin,
+	publishTask,
 	releaseShift,
 	restoreTask,
 	searchWiki,
+	TaskDraftInput,
 	TaskInput,
-	updateTask
+	unpublishTask,
+	updateTask,
+	ValidationError
 } from '@commonsdb/core';
 import { toHtml } from '@commonsdb/richtext';
 import { db } from '#lib/server/services.ts';
@@ -114,6 +118,12 @@ export const linkSearch = query(v.string(), async (q) => {
  */
 export type TaskFormData = TemplateFormData & {
 	id?: string;
+	/**
+	 * Which button: 'draft' saves as (or keeps) a draft, 'publish' saves a
+	 * draft and puts it online. Missing = the plain button: create
+	 * published, or save a published task.
+	 */
+	intent?: 'draft' | 'publish';
 	/** Set when the form converts a suggestion. */
 	suggestionId?: string;
 	whenKind: 'date' | 'range';
@@ -129,21 +139,37 @@ export type ShiftFormData = {
 	hours: string;
 };
 
-/** Create (no id) or update (with id). Back to the list on success. */
-export const saveTask = form('unchecked', async ({ id, suggestionId, ...posted }: TaskFormData) => {
-	const actor = requireAdmin();
-	if (id !== undefined && !v.is(Id, id)) error(400, 'task_not_found');
-	if (suggestionId !== undefined && !v.is(Id, suggestionId)) error(400, 'suggestion_not_found');
-	try {
-		const input = await withImage(actor, posted, TaskInput);
-		if (id) await updateTask(db, actor, id, input);
-		else if (suggestionId) await convertSuggestion(db, actor, suggestionId, input);
-		else await createTask(db, actor, input);
-	} catch (e) {
-		toFormIssues(e);
+/**
+ * Create (no id) or update (with id). Back to the list on success: to
+ * "Entwürfe" for drafts. Drafts (docs/task-drafts.md) are validated by
+ * core with the draft rules; "Veröffentlichen" saves first, then
+ * publishes, so a missing category comes back as a field error on the
+ * form that's still filled in.
+ */
+export const saveTask = form(
+	'unchecked',
+	async ({ id, suggestionId, intent: postedIntent, ...posted }: TaskFormData) => {
+		const actor = requireAdmin();
+		if (id !== undefined && !v.is(Id, id)) error(400, 'task_not_found');
+		if (suggestionId !== undefined && !v.is(Id, suggestionId)) error(400, 'suggestion_not_found');
+		const intent =
+			postedIntent === 'draft' || postedIntent === 'publish' ? postedIntent : undefined;
+		// any intent means a draft is involved: only then may categories be missing
+		const draftRules = intent !== undefined && !suggestionId;
+		try {
+			const input = await withImage(actor, posted, draftRules ? TaskDraftInput : TaskInput);
+			if (id) {
+				await updateTask(db, actor, id, input);
+				if (intent === 'publish') await publishTask(db, actor, id);
+			} else if (suggestionId) await convertSuggestion(db, actor, suggestionId, input);
+			else await createTask(db, actor, input, { draft: intent === 'draft' });
+		} catch (e) {
+			toFormIssues(e);
+		}
+		if (suggestionId) redirect(303, '/admin/suggestions');
+		redirect(303, intent === 'draft' ? '/admin/tasks?tab=draft' : '/admin/tasks');
 	}
-	redirect(303, suggestionId ? '/admin/suggestions' : '/admin/tasks');
-});
+);
 
 /**
  * The small row actions only post an id, so they get a real schema: a
@@ -152,7 +178,7 @@ export const saveTask = form('unchecked', async ({ id, suggestionId, ...posted }
  */
 const ById = v.object({ id: Id });
 
-/** Copy, then open the copy: usually the date needs changing next. */
+/** Copy (a draft, see core), then open it: usually the date needs changing next. */
 export const duplicate = form(ById, async ({ id }) => {
 	const copyId = await duplicateTask(db, requireAdmin(), id).catch(toFormIssues);
 	redirect(303, `/admin/tasks/${copyId}`);
@@ -160,6 +186,26 @@ export const duplicate = form(ById, async ({ id }) => {
 
 export const remove = form(ById, async ({ id }) => {
 	await deleteTask(db, requireAdmin(), id).catch(toFormIssues);
+	return { done: true };
+});
+
+/**
+ * "Veröffentlichen" from the list or the edit page's header. If something
+ * required is missing, open the draft: its "Fehlt noch" box says what.
+ */
+export const publish = form(ById, async ({ id }) => {
+	try {
+		await publishTask(db, requireAdmin(), id);
+	} catch (e) {
+		if (e instanceof ValidationError) redirect(303, `/admin/tasks/${id}`);
+		toFormIssues(e);
+	}
+	return { done: true };
+});
+
+/** Back to drafts: only while nobody is on a shift (core checks). */
+export const unpublish = form(ById, async ({ id }) => {
+	await unpublishTask(db, requireAdmin(), id).catch(toFormIssues);
 	return { done: true };
 });
 

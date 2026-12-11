@@ -145,6 +145,11 @@ export const task = pgTable(
 		endsOn: date('ends_on', { mode: 'string' }),
 		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
 		deletedAt: timestamp('deleted_at', { withTimezone: true }),
+		/**
+		 * null = draft: only admins see it (docs/task-drafts.md). Defaults to
+		 * now(), so every insert that doesn't ask for a draft is published.
+		 */
+		publishedAt: timestamp('published_at', { withTimezone: true }).defaultNow(),
 		// occurrence of a series (slice 5); all null/false for one-off tasks
 		seriesId: uuid('series_id').references(() => taskSeries.id, { onDelete: 'set null' }),
 		/** The rule's period this occurrence fills ('w:2026-11-16'); null if added by hand. */

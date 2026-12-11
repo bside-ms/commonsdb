@@ -7,6 +7,11 @@
 	Every input comes from `form.fields.<name>.as(...)`. That gives it a
 	name SvelteKit recognises (unknown fields are rejected), the initial
 	value, and aria-invalid. Issues come back per field as codes from core.
+
+	Drafts (docs/task-drafts.md): the buttons post an `intent`. New task:
+	"Anlegen" (published) or "Als Entwurf speichern". Draft: "Veröffentlichen"
+	or "Entwurf speichern". Published: just "Speichern". The first button is
+	the one Enter presses.
 -->
 <script lang="ts">
 	import type { AdminTask, AssignableGroup } from '@commonsdb/core';
@@ -94,9 +99,23 @@
 	{/each}
 
 	<div class="flex flex-wrap gap-3">
-		<Button type="submit" disabled={form.pending > 0}>
-			{task ? m.admin_task_save() : m.admin_task_create()}
-		</Button>
+		{#if task?.draft}
+			<Button {...f.intent.as('submit', 'publish')} disabled={form.pending > 0}>
+				{m.admin_task_publish()}
+			</Button>
+			<Button {...f.intent.as('submit', 'draft')} variant="ghost" disabled={form.pending > 0}>
+				{m.admin_task_save_draft_again()}
+			</Button>
+		{:else}
+			<Button type="submit" disabled={form.pending > 0}>
+				{task ? m.admin_task_save() : m.admin_task_create()}
+			</Button>
+			{#if !task && !fromSuggestion}
+				<Button {...f.intent.as('submit', 'draft')} variant="ghost" disabled={form.pending > 0}>
+					{m.admin_task_save_draft()}
+				</Button>
+			{/if}
+		{/if}
 		<Button variant="ghost" href={cancelHref}>{m.ui_cancel()}</Button>
 	</div>
 </form>

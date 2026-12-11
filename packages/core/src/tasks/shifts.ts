@@ -76,21 +76,24 @@ export function localToday(timeZone = 'Europe/Berlin', now = new Date()): string
 
 /**
  * Where a task stands, for the admin list's tabs (prototype `taskState`):
+ * - draft: not published (drafts.ts); wins over everything else
  * - waiting: a shift is reported and waits for confirmation
  * - done: every shift is confirmed
  * - expired: its day (or range) is over and nobody took a shift
  * - taken: someone holds or did a shift
  * - open: otherwise
  */
-export type AdminTaskState = 'open' | 'taken' | 'waiting' | 'done' | 'expired';
+export type AdminTaskState = 'draft' | 'open' | 'taken' | 'waiting' | 'done' | 'expired';
 
-export const ADMIN_TASK_STATES = ['open', 'taken', 'waiting', 'done', 'expired'] as const;
+export const ADMIN_TASK_STATES = ['draft', 'open', 'taken', 'waiting', 'done', 'expired'] as const;
 
 export function adminTaskState(
-	task: { startsOn: string; endsOn: string | null },
+	task: { startsOn: string; endsOn: string | null; publishedAt?: Date | null },
 	shifts: { status: ShiftStatus }[],
 	today: string
 ): AdminTaskState {
+	// a draft is only ever a draft: never open, expired or waiting
+	if (task.publishedAt === null) return 'draft';
 	const st = shifts.map((s) => s.status);
 	if (st.includes('reported')) return 'waiting';
 	if (st.length > 0 && st.every((x) => x === 'confirmed')) return 'done';

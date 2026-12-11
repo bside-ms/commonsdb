@@ -10,6 +10,10 @@
 
 	"Warten auf Bestätigung" is a tab that leads to the confirmation page:
 	confirming lives there, with its own forms.
+
+	"Entwürfe" (docs/task-drafts.md) comes first: every admin's drafts,
+	whatever "meine Bereiche" says (core leaves them in). Its rows have
+	their own columns (DraftRow).
 -->
 <script lang="ts">
 	import { Plus, SquareCheck } from '@lucide/svelte';
@@ -22,10 +26,11 @@
 	import { confirmationCount } from '../confirmations/confirmations.remote';
 	import { hasOwnScope } from '../messages/messages.remote';
 	import TaskRow from './TaskRow.svelte';
+	import DraftRow from './DraftRow.svelte';
 	import TakenShiftRow from './TakenShiftRow.svelte';
 
 	type Tab = Exclude<AdminTaskState, 'waiting'> | 'deleted';
-	const TABS: Tab[] = ['open', 'taken', 'done', 'expired', 'deleted'];
+	const TABS: Tab[] = ['draft', 'open', 'taken', 'done', 'expired', 'deleted'];
 
 	const params = $derived(page.url.searchParams);
 	const tab = $derived<Tab>(TABS.find((t) => t === params.get('tab')) ?? 'open');
@@ -68,6 +73,7 @@
 	}
 
 	const tabLabel: Record<Tab, () => string> = {
+		draft: m.admin_tasks_tab_draft,
 		open: m.admin_tasks_tab_open,
 		taken: m.admin_tasks_tab_taken,
 		done: m.admin_tasks_tab_done,
@@ -75,6 +81,7 @@
 		deleted: m.admin_tasks_tab_deleted
 	};
 	const tabHint: Partial<Record<Tab, () => string>> = {
+		draft: m.admin_tasks_hint_draft,
 		expired: m.admin_tasks_hint_expired,
 		deleted: m.admin_tasks_hint_deleted
 	};
@@ -248,6 +255,12 @@
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/snippet}
 		{@render tabLink(
+			withParams({ tab: 'draft' }),
+			tabLabel.draft(),
+			count('draft'),
+			tab === 'draft'
+		)}
+		{@render tabLink(
 			withParams({ tab: undefined }),
 			tabLabel.open(),
 			count('open'),
@@ -268,8 +281,8 @@
 	{#if (tab === 'taken' ? takenShifts.length : rows.length) === 0}
 		<EmptyState
 			class="mt-6"
-			title={m.admin_tasks_empty_title()}
-			description={m.admin_tasks_empty_hint()}
+			title={tab === 'draft' ? m.admin_tasks_drafts_empty_title() : m.admin_tasks_empty_title()}
+			description={tab === 'draft' ? m.admin_tasks_drafts_empty_hint() : m.admin_tasks_empty_hint()}
 		>
 			{#snippet action()}
 				{#if filtered}
@@ -293,25 +306,36 @@
 			<table class="w-full text-left text-small">
 				<thead class="border-b border-ink">
 					<tr>
-						<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_task()}</th>
-						{#if tab === 'taken'}
-							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_shift()}</th>
-							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_person()}</th>
+						{#if tab === 'draft'}
+							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_draft()}</th>
+							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_updated()}</th>
+							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_missing()}</th>
+							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_planned()}</th>
 						{:else}
-							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_when()}</th>
-							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_categories()}</th>
-							<th scope="col" class="px-4 py-2.5">
-								{tab === 'open' ? m.admin_tasks_col_places() : m.admin_tasks_col_shifts()}
-							</th>
+							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_task()}</th>
+							{#if tab === 'taken'}
+								<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_shift()}</th>
+								<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_person()}</th>
+							{:else}
+								<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_when()}</th>
+								<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_categories()}</th>
+								<th scope="col" class="px-4 py-2.5">
+									{tab === 'open' ? m.admin_tasks_col_places() : m.admin_tasks_col_shifts()}
+								</th>
+							{/if}
+							<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_repros()}</th>
 						{/if}
-						<th scope="col" class="px-4 py-2.5">{m.admin_tasks_col_repros()}</th>
 						<th scope="col" class="px-4 py-2.5"
 							><span class="sr-only">{m.admin_tasks_col_actions()}</span></th
 						>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-hair">
-					{#if tab === 'taken'}
+					{#if tab === 'draft'}
+						{#each rows as task (task.id)}
+							<DraftRow {task} />
+						{/each}
+					{:else if tab === 'taken'}
 						{#each takenShifts as { task, shift } (shift.id)}
 							<TakenShiftRow {task} {shift} />
 						{/each}

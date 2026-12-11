@@ -180,7 +180,7 @@ category_id)` now only mark responsibility ("Zuständigkeiten"): lists
   view of its own). "Warten auf Bestätigung" leads to the confirmation
   page instead of repeating it. Search covers title, place and people on
   a shift; areas and categories filter as multi-select chips; "only once"
-  hides series occurrences. No drafts yet (the prototype has them).
+  hides series occurrences. Drafts: see "Prototype 2026-10 alignment".
 - Shift hours are stored as integer tenths (`hours_tenths`, 15 = 1.5 h).
   Repros are hours 1:1, so this settles repro storage for slice 3.
 - Shift status codes: `open | taken | reported | confirmed`; German
@@ -723,13 +723,18 @@ Reviewed against `prototyp_2026-10.html`. Admin side first, then members.
 
 **Done:** tasks in several categories, category management
 (`/admin/categories`), admin task list (tabs, banner, chips, search by
-person, "only once"), admin nav order and confirmation badge.
+person, "only once"), admin nav order and confirmation badge, drafts.
 
 **Admin, left open:**
 
-- **Drafts.** The prototype has an "Entwürfe" tab: tasks invisible to
-  members, with a "Fehlt noch" list and "Veröffentlichen". Needs a draft
-  state on `task` (and a rule for what may be missing), so its own slice.
+- ~~**Drafts.**~~ Done (decided 2026-12-11), details in
+  `docs/task-drafts.md`: `task.published_at` (null = draft); every admin
+  sees every draft; members and guests never do (`liveTask`). A draft
+  may lack categories; publishing needs a category and a date that isn't
+  over ("Fehlt noch" lists place and description as hints). Duplicates
+  start as drafts; a published one-off task goes back to drafts while
+  nobody is on it; stale drafts stay in "Entwürfe" until they get a new
+  date. "Meine Bereiche" leaves drafts in.
 - **Message the person on a shift.** "Angenommen" rows have a "Nachricht"
   button in the prototype. We have task chats and admin threads, but no
   admin-starts-a-thread-with-this-person entry point yet.

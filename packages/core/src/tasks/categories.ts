@@ -145,9 +145,10 @@ export async function assertAssignable(db: Db, actor: Actor, categoryIds: string
 
 // ---- writing ---------------------------------------------------------------------
 
-/** Replace a task's categories (inside the caller's transaction). */
+/** Replace a task's categories (inside the caller's transaction). A draft may have none. */
 export async function setTaskCategories(db: Executor, taskId: string, categoryIds: string[]) {
 	await db.delete(taskCategory).where(eq(taskCategory.taskId, taskId));
+	if (categoryIds.length === 0) return;
 	await db
 		.insert(taskCategory)
 		.values(categoryIds.map((categoryId, position) => ({ taskId, categoryId, position })));
